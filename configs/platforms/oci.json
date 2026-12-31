@@ -1,0 +1,18 @@
+{
+  "platform": "oci",
+  "device": "cpu",
+  "max_workers": 2,
+  "sergio_parallel": 1,
+  "checkpoint_every_epochs": 50,
+  "enable_pysr": false,
+  "enable_raw_erythroid": false,
+  "paths": {
+    "work_root": "/opt/neural_ode_symbolic/oci_workspace"
+  },
+  "storage": {
+    "description": "Oracle Cloud Always Free: AMD E2.1.Micro (1 OCPU, 1 GB RAM) or Ampere A1 (up to 4 OCPUs, 24 GB RAM)",
+    "bundle_format": "tar.gz",
+    "use_prepared_caches_only_on_micro": true
+  },
+  "notes": "CPU-only configuration. On 1 GB micro VMs, transfer prepared*.npz caches instead of raw .h5ad and run workers=1."
+}

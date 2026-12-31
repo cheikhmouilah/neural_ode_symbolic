@@ -22,8 +22,9 @@ An end-to-end, cryptographically reproducible machine learning and dynamical sys
 7. [Running the Experiments](#7-running-the-experiments)
 8. [Adapting to Custom scRNA-seq Datasets](#8-adapting-to-custom-scrna-seq-datasets)
 9. [Official Manuscript & Documentation](#9-official-manuscript--documentation)
-10. [Data Availability & Provenance](#10-data-availability--provenance)
-11. [Citation](#11-citation)
+10. [Cloud Execution (Kaggle, Google Colab, Oracle Cloud)](#10-cloud-execution-kaggle-google-colab-oracle-cloud)
+11. [Data Availability & Provenance](#11-data-availability--provenance)
+12. [Citation](#12-citation)
 
 ---
 
@@ -319,7 +320,42 @@ The finalized, peer-reviewed 8-page IEEE manuscript and technical annexes are av
 
 ---
 
-## 10. Data Availability & Provenance
+## 10. Cloud Execution (Kaggle, Google Colab, Oracle Cloud)
+
+A single shared portable runtime (`cloud_core/`) enables running the **exact same scientific code** without relying on a local PC:
+
+| Platform | Role | Artifacts | Step-by-Step Guide |
+| :--- | :--- | :--- | :--- |
+| **Kaggle Notebooks** | Primary platform for trainings & heavy campaigns | `notebooks/kaggle/01..06_*.ipynb`, `requirements/kaggle.txt` | [`GUIDE_KAGGLE.md`](GUIDE_KAGGLE.md) |
+| **Google Colab** | Debugging, interactive distillation, analysis & visualization | `notebooks/colab/01..06_*.ipynb`, `requirements/colab.txt` | [`GUIDE_COLAB.md`](GUIDE_COLAB.md) |
+| **Oracle Cloud (OCI Always Free)** | CPU-only Linux tasks, Docker & persistent `systemd` workers | `deploy/oci/`, `requirements/oci.txt` | [`GUIDE_ORACLE_CLOUD.md`](GUIDE_ORACLE_CLOUD.md) |
+
+### Key Cloud Architecture Components
+- **`cloud_core/`**: `pathlib` path resolution, hardware/RAM/CUDA detection, atomic checkpoints & exact mid-training resumption, structured JSONL logging, and SHA-256-verified `.tar.gz` bundle transfer (`scripts_cloud/bundle_cli.py`).
+- **`configs/platforms/`**: Platform execution defaults (`local.json`, `kaggle.json`, `colab.json`, `oci.json`) kept strictly separate from pre-registered scientific configs.
+- **Audit & Migration Reports**: [`AUDIT_REPORT.md`](AUDIT_REPORT.md) and [`MIGRATION_REPORT.md`](MIGRATION_REPORT.md).
+
+### Quick Environment Check & Bundle Sync
+```bash
+# Detect platform, CPU, RAM, disk, PyTorch/CUDA, and safe worker plan
+python scripts_cloud/check_env.py
+
+# Export results, checkpoints, figures & logs to a SHA-256-verified bundle (excludes .h5ad)
+python scripts_cloud/bundle_cli.py export --out bundles/run_bundle.tar.gz --note "Kaggle campaign"
+
+# Import & verify a bundle on Colab, OCI, or local workstation
+python scripts_cloud/bundle_cli.py import --bundle run_bundle.tar.gz --dest ./imported_results
+```
+
+### Oracle Cloud (Docker)
+```bash
+docker compose -f deploy/oci/docker-compose.yml build
+docker compose -f deploy/oci/docker-compose.yml up
+```
+
+---
+
+## 11. Data Availability & Provenance
 
 All single-cell datasets are public and verified via cryptographic checksums:
 1. **Mouse Pancreas E15.5** ($N=3{,}696$ cells): Bastidas-Ponce et al., *Development* 2019.  
@@ -333,7 +369,7 @@ All single-cell datasets are public and verified via cryptographic checksums:
 
 ---
 
-## 11. Citation
+## 12. Citation
 
 If you use this repository, pipeline, or benchmark in your academic work, please cite:
 

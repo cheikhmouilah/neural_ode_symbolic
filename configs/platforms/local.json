@@ -1,0 +1,13 @@
+{
+  "platform": "local",
+  "device": "auto",
+  "max_workers": 4,
+  "sergio_parallel": 2,
+  "checkpoint_every_epochs": 50,
+  "enable_pysr": true,
+  "enable_raw_erythroid": true,
+  "storage": {
+    "description": "Local workstation layout matching original repository structure",
+    "bundle_format": "tar.gz"
+  }
+}

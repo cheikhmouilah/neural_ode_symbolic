@@ -5,10 +5,12 @@ Objectif : montrer que distillation > FD direct quand dropout > 20%.
 Pré-enregistré dans PREREGISTRATION.json (amendment 2026-11-22).
 """
 import subprocess, sys, os, json, time
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-PYTHON = os.path.join(ROOT, '.venv', 'Scripts', 'python.exe')
-SCRIPT = os.path.join(ROOT, 'synthetic', 'scripts', 'run_synth.py')
+ROOT = Path(__file__).resolve().parent
+PYTHON = sys.executable
+SCRIPT = ROOT / 'synthetic' / 'scripts' / 'run_synth.py'
+ENV = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
 
 VARIANTS = ['drop10', 'drop20', 'drop40', 'drop60']
 SEEDS = [0, 1, 2, 3, 4]
@@ -19,8 +21,8 @@ print(f"Seeds: {SEEDS}")
 print(f"Total runs: {len(VARIANTS) * len(SEEDS)}")
 print("=" * 60)
 
-results_dir = os.path.join(ROOT, 'synthetic', 'results', 'synth')
-os.makedirs(results_dir, exist_ok=True)
+results_dir = ROOT / 'synthetic' / 'results' / 'synth'
+results_dir.mkdir(parents=True, exist_ok=True)
 
 completed = 0
 failed = []
@@ -28,8 +30,8 @@ t0 = time.time()
 
 for variant in VARIANTS:
     for seed in SEEDS:
-        out_file = os.path.join(results_dir, f'synth_{variant}_seed{seed}.json')
-        if os.path.exists(out_file):
+        out_file = results_dir / f'synth_{variant}_seed{seed}.json'
+        if out_file.exists():
             print(f"[SKIP] {variant} seed={seed} (already exists)")
             completed += 1
             continue
@@ -38,8 +40,8 @@ for variant in VARIANTS:
         t_start = time.time()
         try:
             result = subprocess.run(
-                [PYTHON, SCRIPT, '--variant', variant, '--seed', str(seed), '--force'],
-                capture_output=True, text=True, timeout=1800  # 30min max
+                [PYTHON, str(SCRIPT), '--variant', variant, '--seed', str(seed), '--force'],
+                env=ENV, capture_output=True, text=True, timeout=1800  # 30min max
             )
             elapsed = time.time() - t_start
             if result.returncode == 0:

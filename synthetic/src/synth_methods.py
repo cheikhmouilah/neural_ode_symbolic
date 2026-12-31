@@ -1,28 +1,54 @@
 """Neural ODE sur trajectoires (perte L_obs, eq. 7), distillation, bases de reference (identification directe, forme faible, oracle, forme libre), metriques et verification de la proposition 1."""
 import sys, os, numpy as np, torch
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..', '..', 'real_data', 'src'))
+from pathlib import Path
 from torchdiffeq import odeint, odeint_adjoint
 from scipy.optimize import nnls
 from scipy.integrate import solve_ivp
-from real_node import VF, field_np
+from real_node import VF, field_np, _resolve_device
 from real_identify import build_candidates, select_structure, predict_all, refine, structure_set, n_params
 from sklearn.neighbors import NearestNeighbors
 
 
-def train_traj_node(Xtr, Xva, times, cfg, seed, nb=None):
-    """Perte L_obs gaussienne (eq. 7) ou binomiale negative sur comptages (nb = dict(Ytr, Str, Yva, Sva, kappa)) ; solveur rk4 pas fixe ; retropropagation directe ou methode adjointe (cfg['adjoint'])."""
-    torch.manual_seed(seed); d = Xtr.shape[2]; f = VF(d, cfg['hidden']); log_r = torch.nn.Parameter(torch.full((d,), float(np.log(5.0))))
+def _save_traj_ckpt(path, f, log_r, opt, ep, bad, best, nb):
+    p = Path(path); p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(p.suffix + '.tmp')
+    torch.save(dict(
+        model={k: v.detach().cpu().clone() for k, v in f.state_dict().items()},
+        log_r=log_r.detach().cpu().clone(),
+        opt=opt.state_dict(), epoch=int(ep), bad=int(bad),
+        best_val=float(best[0]),
+        best_state=None if best[1] is None else {k: v.detach().cpu().clone() for k, v in best[1].items()},
+        loss='nb' if nb else 'gaussian',
+        torch_rng=torch.get_rng_state(),
+    ), str(tmp))
+    os.replace(str(tmp), str(p))
+
+
+def train_traj_node(Xtr, Xva, times, cfg, seed, nb=None,
+                    device=None, checkpoint_path=None, checkpoint_every=25, resume=True):
+    """Perte L_obs gaussienne (eq. 7) ou binomiale negative sur comptages (nb = dict(Ytr, Str, Yva, Sva, kappa)) ; solveur rk4 pas fixe ; retropropagation directe ou methode adjointe (cfg['adjoint']).
+    Portabilite cloud : support optionnel device (cpu/cuda) et checkpoints/reprise."""
+    dev = _resolve_device(device)
+    torch.manual_seed(seed); d = Xtr.shape[2]; f = VF(d, cfg['hidden']).to(device=dev, dtype=torch.float32)
+    log_r = torch.nn.Parameter(torch.full((d,), float(np.log(5.0)), dtype=torch.float32, device=dev))
     opt = torch.optim.Adam(list(f.parameters()) + ([log_r] if nb else []), lr=cfg['lr'])
-    tt = torch.as_tensor(times, dtype=torch.float32); Xt, Xv = [torch.as_tensor(a, dtype=torch.float32) for a in (Xtr, Xva)]
+    tt = torch.as_tensor(times, dtype=torch.float32, device=dev); Xt, Xv = [torch.as_tensor(a, dtype=torch.float32, device=dev) for a in (Xtr, Xva)]
     scale = float(Xt.reshape(-1, d).var(0).sum()) + 1e-9; step = float(min(cfg['step_size'], np.diff(times).min() / 2)); opts = dict(step_size=step)
-    if nb: Yt, St, Yv, Sv = [torch.as_tensor(nb[k], dtype=torch.float32) for k in ('Ytr', 'Str', 'Yva', 'Sva')]; kap = float(nb['kappa'])
+    if nb: Yt, St, Yv, Sv = [torch.as_tensor(nb[k], dtype=torch.float32, device=dev) for k in ('Ytr', 'Str', 'Yva', 'Sva')]; kap = float(nb['kappa'])
     def traj(f_, X0):
         if cfg.get('adjoint'): return odeint_adjoint(f_, X0, tt, method='rk4', options=opts, adjoint_params=tuple(f_.parameters())).permute(1, 0, 2)
         return odeint(f_, X0, tt, method='rk4', options=opts).permute(1, 0, 2)
     def nll(pred, Y, S):
         mu = (kap * S[..., None] * pred).clamp_min(1e-6); r = log_r.exp(); return -(torch.lgamma(Y + r) - torch.lgamma(r) - torch.lgamma(Y + 1) + r * torch.log(r / (r + mu)) + Y * torch.log(mu / (r + mu))).mean()
-    best = (np.inf, None); bad = 0
-    for ep in range(cfg['epochs']):
+    best = (np.inf, None); bad = 0; start_ep = 0; ep = -1
+    if checkpoint_path and resume and Path(checkpoint_path).exists():
+        ck = torch.load(str(checkpoint_path), map_location=dev, weights_only=False)
+        f.load_state_dict(ck['model']); log_r.data.copy_(ck['log_r'].to(dev)); opt.load_state_dict(ck['opt'])
+        best = (ck['best_val'], None if ck['best_state'] is None else {k: v.to(dev) for k, v in ck['best_state'].items()})
+        bad = int(ck['bad']); start_ep = int(ck['epoch']) + 1
+        if 'torch_rng' in ck: torch.set_rng_state(ck['torch_rng'].cpu())
+    for ep in range(start_ep, cfg['epochs']):
         opt.zero_grad(); pred = traj(f, Xt[:, 0])
         l_obs = nll(pred[:, 1:], Yt[:, 1:], St[:, 1:]) if nb else ((pred[:, 1:] - Xt[:, 1:]) ** 2).sum(-1).mean() / scale          # L_obs (eq. 7) ou L_NB (eq. 9)
         reg = (f(0.0, Xt.reshape(-1, d)) ** 2).sum(1).mean() / scale
@@ -33,12 +59,21 @@ def train_traj_node(Xtr, Xva, times, cfg, seed, nb=None):
             if lv < best[0] - 1e-7: best = (lv, {k: v.clone() for k, v in f.state_dict().items()}); bad = 0
             else:
                 bad += 1
-                if bad > 25: break
-    f.load_state_dict(best[1]); return f, dict(best_val=best[0], epochs_run=ep + 1, loss='nb' if nb else 'gaussian', adjoint=bool(cfg.get('adjoint')))
+                if bad > 25:
+                    if checkpoint_path: _save_traj_ckpt(checkpoint_path, f, log_r, opt, ep, bad, best, nb)
+                    break
+        if checkpoint_path and checkpoint_every and ((ep + 1) % checkpoint_every == 0 or ep == cfg['epochs'] - 1):
+            _save_traj_ckpt(checkpoint_path, f, log_r, opt, ep, bad, best, nb)
+    if best[1] is not None:
+        f.load_state_dict(best[1])
+    return f, dict(best_val=best[0], epochs_run=max(ep + 1, start_ep), loss='nb' if nb else 'gaussian', adjoint=bool(cfg.get('adjoint')), device=str(dev))
 
 
 def integrate_node(f, Z0, times):
-    with torch.no_grad(): return odeint(f, torch.as_tensor(np.asarray(Z0), dtype=torch.float32), torch.as_tensor(times, dtype=torch.float32), rtol=1e-6, atol=1e-8).permute(1, 0, 2).numpy().astype(float)
+    dev = next(f.parameters()).device
+    with torch.no_grad():
+        return odeint(f, torch.as_tensor(np.asarray(Z0), dtype=torch.float32, device=dev),
+                      torch.as_tensor(times, dtype=torch.float32, device=dev), rtol=1e-6, atol=1e-8).permute(1, 0, 2).detach().cpu().numpy().astype(float)
 
 
 def sample_Df(f, Z0tr, t_end, rng, dist):

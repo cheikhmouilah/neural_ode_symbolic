@@ -50,25 +50,48 @@ class CoupledNeuralField(nn.Module):
         ds_dt = beta * u - gamma * s
         return du_dt, ds_dt
 
-def train_coupled_us_node(U_tr, S_tr, Vel_tr, cfg, seed=0, epochs=350, lr=0.003):
+from pathlib import Path
+
+def _resolve_device(device=None):
+    req = (device or os.environ.get('NEURAL_ODE_DEVICE', 'cpu')).strip().lower()
+    if req == 'auto':
+        return torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    if req.startswith('cuda') and not torch.cuda.is_available():
+        return torch.device('cpu')
+    return torch.device(req)
+
+
+def train_coupled_us_node(U_tr, S_tr, Vel_tr, cfg, seed=0, epochs=350, lr=0.003,
+                          device=None, checkpoint_path=None, checkpoint_every=50, resume=True):
     """
     Trains the coupled (u, s) system on single-cell unspliced and spliced moments.
+    Portable cloud support: optional device (cpu/cuda) and checkpoint/resume.
     """
+    dev = _resolve_device(device)
     torch.manual_seed(seed)
     np.random.seed(seed)
     d = S_tr.shape[1]
-    model = CoupledNeuralField(d, hidden=cfg.get('hidden', 64))
+    model = CoupledNeuralField(d, hidden=cfg.get('hidden', 64)).to(device=dev, dtype=torch.float32)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
 
-    u_t = torch.as_tensor(U_tr, dtype=torch.float32)
-    s_t = torch.as_tensor(S_tr, dtype=torch.float32)
-    v_target = torch.as_tensor(Vel_tr, dtype=torch.float32)
+    u_t = torch.as_tensor(U_tr, dtype=torch.float32, device=dev)
+    s_t = torch.as_tensor(S_tr, dtype=torch.float32, device=dev)
+    v_target = torch.as_tensor(Vel_tr, dtype=torch.float32, device=dev)
     norm = float((v_target ** 2).sum(1).mean()) + 1e-12
 
     best_loss = np.inf
     best_weights = None
+    start_ep = 0
 
-    for ep in range(epochs):
+    if checkpoint_path and resume and Path(checkpoint_path).exists():
+        ck = torch.load(str(checkpoint_path), map_location=dev, weights_only=False)
+        model.load_state_dict(ck['model'])
+        opt.load_state_dict(ck['opt'])
+        best_loss = float(ck['best_loss'])
+        best_weights = None if ck['best_weights'] is None else {k: v.to(dev) for k, v in ck['best_weights'].items()}
+        start_ep = int(ck['epoch']) + 1
+
+    for ep in range(start_ep, epochs):
         opt.zero_grad()
         du_pred, ds_pred = model(u_t, s_t)
         # ds/dt must match observed RNA velocity (beta*u - gamma*s = v)
@@ -84,10 +107,21 @@ def train_coupled_us_node(U_tr, S_tr, Vel_tr, cfg, seed=0, epochs=350, lr=0.003)
             best_loss = loss.item()
             best_weights = {k: v.clone() for k, v in model.state_dict().items()}
 
-    model.load_state_dict(best_weights)
-    beta_est = torch.exp(model.log_beta).detach().numpy()
-    gamma_est = torch.exp(model.log_gamma).detach().numpy()
-    return model, dict(best_loss=best_loss, beta=beta_est, gamma=gamma_est)
+        if checkpoint_path and checkpoint_every and ((ep + 1) % checkpoint_every == 0 or ep == epochs - 1):
+            p = Path(checkpoint_path); p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_suffix(p.suffix + '.tmp')
+            torch.save(dict(
+                model={k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
+                opt=opt.state_dict(), epoch=int(ep), best_loss=float(best_loss),
+                best_weights=None if best_weights is None else {k: v.detach().cpu().clone() for k, v in best_weights.items()},
+            ), str(tmp))
+            os.replace(str(tmp), str(p))
+
+    if best_weights is not None:
+        model.load_state_dict(best_weights)
+    beta_est = torch.exp(model.log_beta).detach().cpu().numpy()
+    gamma_est = torch.exp(model.log_gamma).detach().cpu().numpy()
+    return model, dict(best_loss=best_loss, beta=beta_est, gamma=gamma_est, device=str(dev))
 
 def fit_coupled_hill_system(U_data, S_data, genes, beta, gamma):
     """

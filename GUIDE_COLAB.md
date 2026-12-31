@@ -1,0 +1,76 @@
+# Guide d'exécution sur Google Colab (`GUIDE_COLAB.md`)
+
+**Rôle de Google Colab dans l'architecture :** plateforme complémentaire interactive pour les tests rapides, le débogage, l'analyse comparative des résultats Kaggle, la distillation interactive et la génération/visualisation des figures.
+
+---
+
+## 1. Prérequis et limites de l'offre gratuite Colab
+
+- Compte Google (et ~2 Go d'espace libre dans Google Drive si vous activez la persistance Drive).
+- Ressources typiques de l'offre gratuite (variables selon disponibilité) :
+  - **CPU :** 2 vCPU.
+  - **RAM :** ~12,7 Go.
+  - **GPU optionnel :** Tesla T4 (soumis à quota glissant, parfois indisponible).
+  - **Durée de session :** coupure en cas d'inactivité (~90 min) et limite maximale (~12 h).
+
+> **Règle d'or Colab :** laissez `USE_DRIVE = True` dans le premier bloc de chaque notebook pour stocker les checkpoints, les caches `prepared*.npz` et les bundles dans Google Drive et ne rien perdre en cas de déconnexion.
+
+---
+
+## 2. Ouvrir les notebooks dans l'interface Web Google Colab
+
+### Méthode A : Directement depuis GitHub (recommandée)
+1. Rendez-vous sur [https://colab.research.google.com](https://colab.research.google.com).
+2. Choisissez l'onglet **GitHub**.
+3. Saisissez `https://github.com/cheikhmouilah/neural_ode_symbolic`.
+4. Sélectionnez la branche `cloud-migration` (ou `main` après fusion).
+5. Ouvrez l'un des notebooks dans `notebooks/colab/`.
+
+### Méthode B : Téléversement local
+1. Sur [https://colab.research.google.com](https://colab.research.google.com), cliquez sur **Upload**.
+2. Glissez-déposez un fichier `.ipynb` depuis `c:\neural_ode_symbolic\notebooks\colab\`.
+
+### Choix du matériel (Web UI)
+- Menu **Exécution (Runtime) → Modifier le type d'exécution (Change runtime type)** :
+  - Sélectionnez **Python 3**.
+  - **Accélérateur matériel :** **T4 GPU** pour tester CUDA (Notebook 03), ou **None (CPU)** pour l'analyse, la distillation et les graphiques (Notebooks 02, 04, 05, 06).
+
+---
+
+## 3. Présentation des 6 notebooks Colab
+
+| Ordre | Notebook | Fonction | Dépendance externe |
+| :---: | :--- | :--- | :--- |
+| **1** | `notebooks/colab/01_colab_environment.ipynb` | Monte Drive, clone GitHub, installe `requirements/colab.txt`, vérifie CPU/GPU et `prereg.py verify` | Internet |
+| **2** | `notebooks/colab/02_data_preparation.ipynb` | Importe un bundle Kaggle depuis Drive **ou** télécharge Pancreas/DG avec SHA-256 et crée `prepared.npz` | Bundle Drive ou Internet |
+| **3** | `notebooks/colab/03_neural_ode_testing.ipynb` | Exécute `smoke_test.py` (sans PySR/real), teste l'entraînement et la reprise exacte par checkpoint `.pt` | Aucune donnée lourde requise |
+| **4** | `notebooks/colab/04_symbolic_distillation.ipynb` | Démonstration $n \in \{1,2,4\}$ vs continu (`test_discrete_n.py`) et inspection des équations réelles distillées | Dépôt cloné |
+| **5** | `notebooks/colab/05_results_analysis.ipynb` | Audite les résultats (`verify_results.py --strict`, `consistency.py`), génère les tableaux synthétiques Pandas | JSON résultats ou bundle Kaggle |
+| **6** | `notebooks/colab/06_visualization.ipynb` | Régénère et affiche inline toutes les figures PNG/PDF de l'article (`make_figures.py`) | JSON résultats |
+
+---
+
+## 4. Synchroniser Kaggle → Google Colab via Google Drive
+
+1. Créez dans Google Drive le dossier : `MyDrive/neural_ode_symbolic/bundles/`.
+2. Uploadez-y l'archive `kaggle_full_results_bundle.tar.gz` téléchargée depuis Kaggle.
+3. Dans `02_data_preparation.ipynb`, laissez `USE_DRIVE = True` et exécutez la cellule d'import :
+   - Le script vérifie automatiquement **toutes les empreintes SHA-256** inscrites dans `MANIFEST.json`.
+   - Aucun fichier corrompu ou tronqué n'est accepté silencieusement.
+4. Vos figures générées dans `06_visualization.ipynb` sont automatiquement sauvegardées dans `MyDrive/neural_ode_symbolic/figures_article/`.
+
+---
+
+## 5. Reprise après déconnexion
+
+- Si la session Colab se déconnecte, reconnectez-vous simplement et réexécutez les cellules de haut en bas.
+- Comme `WORK_ROOT = /content/drive/MyDrive/neural_ode_symbolic`, vos checkpoints `latest.pt`, vos résultats JSON et vos logs restent intacts dans Drive.
+- Dans `03_neural_ode_testing.ipynb`, l'appel à `train_vel_node(..., resume=True)` recharge automatiquement le dernier état.
+
+---
+
+## 6. Dépannage rapide
+
+- **Avertissement `NumPy` / `Pandas` après `pip install` :** cliquez sur **Runtime → Restart session** une seule fois après la première installation dans `01_colab_environment.ipynb`.
+- **Échec du montage Drive :** passez `USE_DRIVE = False` ; le notebook bascule proprement vers `/content/neural_ode_outputs` (stockage temporaire de session).
+- **Erreur `torch>=2.14` :** vérifiez que vous installez bien `requirements/colab.txt` et non le fichier racine `requirements.txt`.

@@ -1,0 +1,66 @@
+{
+  "passed": 10,
+  "total": 10,
+  "results": [
+    {
+      "test": "Module imports (cloud_core + chains A/C/D)",
+      "status": "PASS",
+      "seconds": 4.76,
+      "detail": "all 13 modules imported cleanly"
+    },
+    {
+      "test": "Portable paths & platform configs (4 platforms)",
+      "status": "PASS",
+      "seconds": 0.01,
+      "detail": "local/kaggle/colab/oci profiles verified"
+    },
+    {
+      "test": "Hardware detection & CUDA fallback",
+      "status": "PASS",
+      "seconds": 0.04,
+      "detail": "cpu=8, ram_avail=3.62GB, cuda=False, fallback=cpu"
+    },
+    {
+      "test": "Checkpoint & exact resume: real_node (float32)",
+      "status": "PASS",
+      "seconds": 2.19,
+      "detail": "max_field_diff=0.00e+00, best_val_diff=0.00e+00"
+    },
+    {
+      "test": "Checkpoint & exact resume: synth traj_node (rk4)",
+      "status": "PASS",
+      "seconds": 0.78,
+      "detail": "max_field_diff=0.00e+00, best_val_diff=0.00e+00"
+    },
+    {
+      "test": "Checkpoint & exact resume: toggle node (float64 dopri5)",
+      "status": "PASS",
+      "seconds": 0.48,
+      "detail": "dtype=float64, max_field_diff=0.00e+00, best_val_diff=0.00e+00"
+    },
+    {
+      "test": "Checkpoint & exact resume: coupled (u,s) node",
+      "status": "PASS",
+      "seconds": 0.13,
+      "detail": "max_beta_diff=0.00e+00, best_loss_diff=0.00e+00"
+    },
+    {
+      "test": "Bundle export/import & SHA-256 tamper detection",
+      "status": "PASS",
+      "seconds": 0.08,
+      "detail": "export/import ok, .h5ad excluded, tamper detected"
+    },
+    {
+      "test": "Real Pancreas prepared.npz load & mini-train",
+      "status": "PASS",
+      "seconds": 0.03,
+      "detail": "loaded prepared.npz (3696 cells), 5-epoch val=7.0964"
+    },
+    {
+      "test": "All 12 Kaggle/Colab notebooks JSON + AST validation",
+      "status": "PASS",
+      "seconds": 0.02,
+      "detail": "12 notebooks, 42 code cells AST-valid"
+    }
+  ]
+}

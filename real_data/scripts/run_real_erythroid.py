@@ -22,7 +22,7 @@ from sklearn.neighbors import NearestNeighbors
 
 import argparse
 ap = argparse.ArgumentParser()
-ap.add_argument('--seed', type=int, default=0)
+ap.add_argument('--seed', type=int, default=None, help='Run a single seed (omit to run all configured seeds)')
 ap.add_argument('--force', action='store_true')
 ap.add_argument('--no-dyn', action='store_true')
 ap.add_argument('--quick', action='store_true',
@@ -211,7 +211,7 @@ def dump(r, name):
 if __name__ == '__main__':
     multiprocessing.freeze_support()
     lam = cfg['node']['lam_reg']
-    seeds = cfg['stability']['seeds']
+    seeds = [args.seed] if args.seed is not None else cfg['stability']['seeds']
     for s in seeds:
         name = f'real_erythroid_none_seed{s}'
         out_file = os.path.join(OUT, f'{name}.json')

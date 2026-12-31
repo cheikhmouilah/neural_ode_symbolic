@@ -1,0 +1,25 @@
+services:
+  neural-ode-worker:
+    build:
+      context: ../..
+      dockerfile: deploy/oci/Dockerfile
+    container_name: neural_ode_oci_worker
+    environment:
+      - NEURAL_ODE_PLATFORM=oci
+      - NEURAL_ODE_DEVICE=cpu
+      - OCI_WORK_ROOT=/opt/neural_ode_symbolic/oci_workspace
+      - OMP_NUM_THREADS=1
+      - MKL_NUM_THREADS=1
+      - NODE_THREADS=1
+    volumes:
+      - ../../oci_workspace/data:/opt/neural_ode_symbolic/oci_workspace/data
+      - ../../oci_workspace/results:/opt/neural_ode_symbolic/oci_workspace/results
+      - ../../oci_workspace/checkpoints:/opt/neural_ode_symbolic/oci_workspace/checkpoints
+      - ../../oci_workspace/logs:/opt/neural_ode_symbolic/oci_workspace/logs
+      - ../../oci_workspace/figures_article:/opt/neural_ode_symbolic/oci_workspace/figures_article
+      - ../../oci_workspace/bundles:/opt/neural_ode_symbolic/oci_workspace/bundles
+    restart: "no"
+    # Always Free Ampere A1 or AMD Micro safe limits (adjust as needed)
+    mem_limit: 4g
+    cpus: 2.0
+    command: ["python", "scripts_cloud/check_env.py"]

@@ -35,7 +35,8 @@ def prepare(cfg, data_path):
     sc.tl.pca(a, n_comps=D['n_pcs'], use_highly_variable=False)
     X_pca = np.ascontiguousarray(a.obsm['X_pca'][:, :D['n_pcs']], dtype=np.float64)
     n_neigh = D['n_neighbors']
-    nn = NearestNeighbors(n_neighbors=n_neigh + 1, algorithm='ball_tree', n_jobs=4)
+    knn_jobs = int(os.environ.get('REAL_DATA_KNN_JOBS', str(min(4, os.cpu_count() or 1))))
+    nn = NearestNeighbors(n_neighbors=n_neigh + 1, algorithm='ball_tree', n_jobs=knn_jobs)
     nn.fit(X_pca)
     dists, inds = nn.kneighbors(X_pca)
     dists, inds = dists[:, 1:], inds[:, 1:]   # remove self-neighbor

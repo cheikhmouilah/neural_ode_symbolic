@@ -19,7 +19,10 @@ def test_lambda_and_spaces():
         ('real_sweep_lam0.1.json', 0.1),
         ('real_sweep_lam1.0.json', 1.0)
     ]
-    res_dir = r"c:\neural_ode_symbolic\real_data\results\real"
+    from pathlib import Path
+    res_dir = Path(os.environ.get("NEURAL_ODE_RESULTS_DIR", str(Path(__file__).resolve().parent / "real_data" / "results"))) / "real"
+    if not res_dir.exists():
+        res_dir = Path(__file__).resolve().parent / "real_data" / "results" / "real"
     print(f"{'Regularization lambda':<25} | {'Test Cosine':<15} | {'vs Linear Baseline (0.588)':<25}")
     print("-" * 70)
     for fname, lam in sweep_files:

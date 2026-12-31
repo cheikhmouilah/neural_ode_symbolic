@@ -1,0 +1,12 @@
+# Google Colab requirements
+# Preserves Colab's pre-installed CUDA PyTorch, NumPy, SciPy, Pandas, scikit-learn, and matplotlib.
+# Install with: pip install -r requirements/colab.txt
+torchdiffeq>=0.2.2
+pysindy==2.1.0
+gplearn==0.4.3
+anndata>=0.10
+scanpy>=1.9.6
+scvelo==0.3.4
+psutil>=5.9
+# Optional free-form symbolic regression (downloads Julia ~1.5-2 GB on first import):
+# pysr>=2.7

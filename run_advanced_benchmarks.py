@@ -9,29 +9,33 @@ import json
 import numpy as np
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'real_data', 'src'))
+from pathlib import Path
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / 'real_data' / 'src'))
 import scanpy as sc
 import scvelo as scv
 from coupled_us_system import train_coupled_us_node, fit_coupled_hill_system, simulate_coupled_us
 from perturb_seq_benchmark import evaluate_perturb_seq_predictions
 
-OUT_DIR = "figures_article"
-DOCS_FIG = "docs/figures"
-os.makedirs(OUT_DIR, exist_ok=True)
-os.makedirs(DOCS_FIG, exist_ok=True)
+OUT_DIR = Path(os.environ.get("NEURAL_ODE_FIGURES_DIR", str(ROOT / "figures_article")))
+DOCS_FIG = ROOT / "docs" / "figures"
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+DOCS_FIG.mkdir(parents=True, exist_ok=True)
 
 def run_coupled_us_evaluation():
     print("=" * 75)
     print("MILESTONE 1: COUPLED (u, s) TRANSCRIPTION-SPLICING DYNAMICAL SYSTEM")
     print("=" * 75)
     
-    # 1. Load real Pancreas scRNA-seq data
-    data_path = "real_data/data/endocrinogenesis_day15.h5ad"
+    # 1. Load real Pancreas scRNA-seq data (portable path resolution)
+    data_path = os.environ.get("NEURAL_ODE_PANCREAS_H5AD", str(ROOT / "real_data" / "data" / "endocrinogenesis_day15.h5ad"))
     a = sc.read_h5ad(data_path)
     scv.pp.filter_and_normalize(a, min_shared_counts=20)
-    sc.pp.log1p(a)
-    sc.pp.highly_variable_genes(a, n_top_genes=2000, flavor='seurat')
-    a = a[:, a.var['highly_variable'].values].copy()
+    tmp = a.copy()
+    sc.pp.log1p(tmp)
+    sc.pp.highly_variable_genes(tmp, n_top_genes=2000, flavor='seurat')
+    a = a[:, tmp.var['highly_variable'].values].copy()
+    del tmp
     scv.pp.moments(a, n_pcs=30, n_neighbors=30)
     scv.tl.velocity(a, mode='deterministic')
 
@@ -88,9 +92,13 @@ def run_coupled_us_evaluation():
         ax.plot(s_grid, u_nullcline_s, 'r--', lw=1.5, alpha=0.85, label=r'$\dot{s}=0$ nullcline ($u=\frac{\gamma}{\beta}s$)')
 
         # Transcription nullcline: du/dt = 0 => u = alpha(s) / beta
-        if gname in hill_models:
-            hm = hill_models[gname]
-            alpha_grid = np.array([hm['fun'](np.array([s if j == g_idx else np.median(S_norm[:, j]) for j in range(len(genes))])) for s in s_grid])
+        hm = next((m for m in hill_models if m['gene'] == gname), None)
+        if hm is not None:
+            reg_idx = genes.index(hm['regulator'])
+            s_reg_grid = s_grid if reg_idx == g_idx else np.full_like(s_grid, np.median(S_norm[:, reg_idx]))
+            K, n, typ = hm['K'], hm['n'], hm['typ']
+            h_grid = 1.0 / (1.0 + (s_reg_grid / K) ** n) if typ == 'rep' else (s_reg_grid / K) ** n / (1.0 + (s_reg_grid / K) ** n)
+            alpha_grid = hm['a'] * h_grid + hm['a0']
             ax.plot(s_grid, alpha_grid / beta[g_idx], 'm:', lw=1.8, alpha=0.85, label=r'$\dot{u}=0$ nullcline ($u=\frac{\alpha(s)}{\beta}$)')
 
         # Continuous trajectory rollout
@@ -200,8 +208,10 @@ def run_perturb_seq_evaluation():
     plt.close()
     print("CRISPR Perturb-seq Benchmark Figure saved successfully.")
 
-    # Save results to JSON
-    with open("docs/perturb_seq_results.json", "w") as f:
+    # Save results to JSON (portable path)
+    out_json = Path(os.environ.get("NEURAL_ODE_RESULTS_DIR", str(ROOT / "docs"))) / "perturb_seq_results.json"
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_json, "w", encoding="utf-8") as f:
         json.dump(bench_results, f, indent=2)
 
 if __name__ == "__main__":

@@ -23,3 +23,12 @@ scratch/
 
 # Scratch & quick caches
 real_data/results/real_quick/
+checkpoints/
+bundles/
+oci_workspace/
+neural_ode_outputs/
+*.pt
+*.pt.tmp
+*.tar.gz
+*.jsonl
+.git_backup/

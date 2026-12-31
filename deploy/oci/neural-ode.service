@@ -1,0 +1,29 @@
+# Optional systemd unit template for persistent CPU campaign/monitoring tasks on OCI Always Free VM
+# Install: sudo cp deploy/oci/neural-ode.service /etc/systemd/system/
+#          sudo systemctl daemon-reload
+#          sudo systemctl enable --now neural-ode.service
+
+[Unit]
+Description=Neural ODE + Symbolic Distillation OCI CPU Worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/neural_ode_symbolic
+Environment="NEURAL_ODE_PLATFORM=oci"
+Environment="NEURAL_ODE_DEVICE=cpu"
+Environment="OCI_WORK_ROOT=/opt/neural_ode_symbolic/oci_workspace"
+Environment="OMP_NUM_THREADS=1"
+Environment="MKL_NUM_THREADS=1"
+Environment="NODE_THREADS=1"
+Environment="PYTHONUTF8=1"
+ExecStart=/opt/neural_ode_symbolic/.venv/bin/python -u /opt/neural_ode_symbolic/run_everything.py --only synthetic --workers 1 --sergio-parallel 1 --no-pysr
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:/opt/neural_ode_symbolic/oci_workspace/logs/systemd.log
+StandardError=append:/opt/neural_ode_symbolic/oci_workspace/logs/systemd_err.log
+
+[Install]
+WantedBy=multi-user.target

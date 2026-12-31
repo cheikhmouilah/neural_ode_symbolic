@@ -1,0 +1,20 @@
+{
+  "platform": "colab",
+  "device": "auto",
+  "max_workers": 2,
+  "sergio_parallel": 1,
+  "checkpoint_every_epochs": 25,
+  "enable_pysr": false,
+  "enable_raw_erythroid": true,
+  "session_budget_hours": 11.0,
+  "paths": {
+    "local_scratch": "/content/neural_ode_outputs",
+    "drive_root": "/content/drive/MyDrive/neural_ode_symbolic"
+  },
+  "storage": {
+    "description": "Mount Google Drive to persist checkpoints, prepared*.npz caches, and Kaggle bundles",
+    "bundle_format": "tar.gz",
+    "prefer_drive_persistence": true
+  },
+  "notes": "Free tier typically offers 2 vCPU, ~12.7 GB RAM, optional T4 GPU; sessions disconnect on idle."
+}
