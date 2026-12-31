@@ -171,6 +171,11 @@ class CheckpointManager:
                 torch.set_rng_state(payload["torch_rng_state"].cpu())
             except Exception:
                 pass
+        if torch.cuda.is_available() and payload.get("cuda_rng_state_all") is not None:
+            try:
+                torch.cuda.set_rng_state_all([s.cpu() for s in payload["cuda_rng_state_all"]])
+            except Exception:
+                pass
         return payload
 
     def mark_completed(self, result_path: Optional[Path | str] = None, metrics: Optional[dict] = None) -> None:

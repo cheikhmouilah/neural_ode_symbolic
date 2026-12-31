@@ -1,0 +1,48 @@
+{
+  "passed": 7,
+  "total": 7,
+  "results": [
+    {
+      "test": "Multi-interruption resume: real_node (0->10->20->30 + rerun)",
+      "status": "PASS",
+      "seconds": 10.45,
+      "detail": "2-interrupt diff=0.00e+00, post-complete-rerun diff=0.00e+00, best_ep=29"
+    },
+    {
+      "test": "Multi-interruption resume: toggle mid-stage-0 (float64)",
+      "status": "PASS",
+      "seconds": 1.49,
+      "detail": "mid-stage-0 crash-resume max_field_diff=0.00e+00, history_len=1 vs 1"
+    },
+    {
+      "test": "Corrupted/empty JSON guard & atomic overwrite",
+      "status": "PASS",
+      "seconds": 0.05,
+      "detail": "empty/truncated rejected, atomic write clean, no leftover .tmp"
+    },
+    {
+      "test": "Simulated Kaggle /kaggle/input dataset discovery",
+      "status": "PASS",
+      "seconds": 0.02,
+      "detail": "resolved nested input cache: prepared_mock.npz"
+    },
+    {
+      "test": "Simulated Colab bundle import + SHA-256 + verify_results",
+      "status": "PASS",
+      "seconds": 0.87,
+      "detail": "6 files transferred (5 JSON + 1 ckpt), 0 duplicates, verify_results --strict OK"
+    },
+    {
+      "test": "Campaign dry-run resume skip logic (no duplicates)",
+      "status": "PASS",
+      "seconds": 0.25,
+      "detail": "85 jobs, 85 existing (auto-skipped), 0 todo, 0 duplicates"
+    },
+    {
+      "test": "CPU seed determinism vs cross-seed variance",
+      "status": "PASS",
+      "seconds": 0.39,
+      "detail": "same_seed_diff=0.00e+00, diff_seed_diff=0.1789"
+    }
+  ]
+}

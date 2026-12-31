@@ -161,6 +161,105 @@ for w in plan.warnings:
 def build_kaggle_notebooks() -> None:
     out = ROOT / "notebooks" / "kaggle"
 
+    # 00: Global Kaggle Pre-flight Diagnostic
+    save_nb(out / "00_kaggle_diagnostic.ipynb", make_nb("Kaggle 00 - Global Diagnostic", [
+        md("""# Kaggle 00 — Automated Pre-Flight Diagnostic
+
+Run this single notebook first on Kaggle to verify the full environment and emit a structured `PASS` / `FAIL` / `NOT TESTED` / `BLOCKED` JSON report (`logs/kaggle_diagnostic_report.json`):
+- Platform detection & `/kaggle/working` / `/kaggle/input` paths
+- CPU, RAM, disk, PyTorch, CUDA, GPU VRAM & TF32 settings
+- Python package versions & compatibility
+- Optional Julia / PySR availability (non-destructive check; does NOT download Julia)
+- `PREREGISTRATION.json` hash integrity
+- Real checkpoint save/resume numerical equivalence test (`float32` + `float64`)""", "k0_intro"),
+        code(KAGGLE_BOOTSTRAP, "k0_boot"),
+        code("""# Run comprehensive Kaggle diagnostic checks and save structured report
+import importlib, importlib.metadata as md, json, subprocess, sys, tempfile, shutil, time
+from pathlib import Path
+import numpy as np, torch
+
+report = {"platform": paths.platform, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checks": []}
+def record(name, status, detail=""):
+    report["checks"].append({"check": name, "status": status, "detail": str(detail)})
+    print(f"[{status:10s}] {name} -> {detail}", flush=True)
+
+# 1. Storage & Kaggle Input
+record("Writable /kaggle/working", "PASS" if paths.work_root.exists() else "FAIL", f"{paths.work_root} (free {hw.disk_free_gb} GB)")
+k_in = Path("/kaggle/input")
+if k_in.exists():
+    items = [c.name for c in sorted(k_in.iterdir())]
+    record("Kaggle Input mount", "PASS", f"{len(items)} item(s): {items[:5]}")
+else:
+    record("Kaggle Input mount", "NOT TESTED", "no /kaggle/input detected (attach datasets via + Add Input if desired)")
+
+# 2. Compute & CUDA / TF32
+record("Hardware profile", "PASS", f"CPU={hw.cpu_count}, RAM_avail={hw.ram_available_gb}GB, disk_free={hw.disk_free_gb}GB")
+if hw.cuda_available:
+    tf32_cudnn = getattr(torch.backends.cudnn, "allow_tf32", None)
+    tf32_matmul = getattr(torch.backends.cuda.matmul, "allow_tf32", None)
+    x = torch.randn(32, 32, device="cuda")
+    s = float((x @ x).sum().item())
+    record("CUDA GPU compute", "PASS", f"{hw.gpu_name} (VRAM {hw.gpu_vram_total_gb} GB, CUDA {hw.cuda_version}, tf32_cudnn={tf32_cudnn}, tf32_matmul={tf32_matmul})")
+else:
+    record("CUDA GPU compute", "BLOCKED", "No GPU accelerator attached (enable GPU T4/P100 in Session Options to test CUDA)")
+
+# 3. Packages
+pkgs = [
+    ("numpy", "numpy"), ("scipy", "scipy"), ("pandas", "pandas"),
+    ("sklearn", "scikit-learn"), ("matplotlib", "matplotlib"),
+    ("sympy", "sympy"), ("torch", "torch"), ("torchdiffeq", "torchdiffeq"),
+    ("pysindy", "pysindy"), ("gplearn", "gplearn"),
+    ("scanpy", "scanpy"), ("anndata", "anndata"), ("scvelo", "scvelo"), ("psutil", "psutil"),
+]
+missing = []
+versions = {}
+for mod_n, dist_n in pkgs:
+    try:
+        importlib.import_module(mod_n)
+        versions[dist_n] = md.version(dist_n)
+    except Exception as e:
+        missing.append(f"{dist_n}: {str(e)[:60]}")
+record("Core Python dependencies", "PASS" if not missing else "FAIL", f"{len(versions)} OK" + (f"; missing={missing}" if missing else ""))
+
+# 4. Optional Julia / PySR check (non-blocking)
+julia_bin = shutil.which("julia")
+pysr_spec = importlib.util.find_spec("pysr")
+if pysr_spec is not None:
+    record("PySR package", "PASS", f"installed (julia on PATH: {julia_bin or 'managed by juliapkg'})")
+else:
+    record("PySR package", "NOT TESTED", "optional; install via pip install pysr (downloads Julia ~350 MB-1.5 GB)")
+
+# 5. Pre-registration integrity
+pr = subprocess.run([sys.executable, str(paths.repo_root / "checks" / "prereg.py"), "verify"], cwd=str(paths.repo_root), capture_output=True, text=True)
+record("PREREGISTRATION.json verify", "PASS" if pr.returncode == 0 else "FAIL", pr.stdout.strip().replace("\\n", " | "))
+
+# 6. Checkpoint & exact resume mini-test (on CPU for exact 0.00e+00 check)
+try:
+    sys.path.insert(0, str(paths.repo_root / "real_data" / "src"))
+    from real_node import train_vel_node, field_np
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(0, 1, (60, 8)).astype(np.float32)
+    V = (-0.4 * Z + 0.1).astype(np.float32)
+    W = np.ones(60, dtype=np.float32)
+    tr, va = np.arange(40), np.arange(40, 60)
+    cfg_t = dict(hidden=16, lr=0.003, epochs=12, patience=50, lam_reg=0.001, reg_type="magnitude", train_subsample=0.8)
+    with tempfile.TemporaryDirectory() as td:
+        ck = Path(td) / "diag.pt"
+        f1, _ = train_vel_node(Z, V, W, tr, va, cfg_t, seed=0, device="cpu", log=lambda _: None)
+        train_vel_node(Z, V, W, tr, va, dict(cfg_t, epochs=6), seed=0, device="cpu", checkpoint_path=ck, checkpoint_every=3, resume=False, log=lambda _: None)
+        f2, _ = train_vel_node(Z, V, W, tr, va, cfg_t, seed=0, device="cpu", checkpoint_path=ck, checkpoint_every=3, resume=True, log=lambda _: None)
+        diff = float(np.max(np.abs(field_np(f1, Z) - field_np(f2, Z))))
+    record("CPU checkpoint & resume equivalence", "PASS" if diff < 1e-6 else "FAIL", f"max_field_diff={diff:.2e}")
+except Exception as e:
+    record("CPU checkpoint & resume equivalence", "FAIL", str(e)[:120])
+
+report["package_versions"] = versions
+from cloud_core import atomic_json_dump
+out_rep = paths.logs_dir / "kaggle_diagnostic_report.json"
+atomic_json_dump(report, out_rep)
+print(f"\\nSaved diagnostic report to: {out_rep}")""", "k0_run"),
+    ], "kaggle"))
+
     # 01: Environment Setup
     save_nb(out / "01_environment_setup.ipynb", make_nb("Kaggle 01 - Environment Setup", [
         md("""# Kaggle 01 — Environment Setup (`Neural ODE + Symbolic Distillation`)
@@ -240,19 +339,22 @@ for k, v in resolved.items():
     print(f"  {k}: {v}")""", "k2_dl"),
         code("""# Prepare Pancreas (gene, module, latent) and Dentate Gyrus using original pipeline scripts
 import subprocess, sys
+from pathlib import Path
 env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", NODE_THREADS="1", PYTHONUTF8="1")
 configs = [
-    ("real_pancreas.json", "real"),
-    ("real_dentategyrus.json", "real_dg"),
-    ("real_pancreas_module.json", "real_module"),
-    ("real_pancreas_latent.json", "real_latent"),
+    ("pancreas", "real_pancreas.json", "real"),
+    ("dentategyrus", "real_dentategyrus.json", "real_dg"),
+    ("pancreas", "real_pancreas_module.json", "real_module"),
+    ("pancreas", "real_pancreas_latent.json", "real_latent"),
 ]
-for cfg_file, tag in configs:
-    print(f"\\n--- Preparing {cfg_file} (tag={tag}) ---")
+for ds_key, cfg_file, tag in configs:
+    ds_path = resolved.get(ds_key)
+    data_dir = str(Path(ds_path).parent) if (ds_path and ds_path != "MISSING") else str(paths.data_dir)
+    print(f"\\n--- Preparing {cfg_file} (tag={tag}, data_dir={data_dir}) ---")
     cmd = [
         sys.executable, "-u", "scripts/run_real.py",
         "--config", cfg_file, "--tag", tag,
-        "--data-dir", str(paths.data_dir),
+        "--data-dir", data_dir,
         "--prepare-only"
     ]
     r = subprocess.run(cmd, cwd=str(paths.repo_root / "real_data"), env=env)
@@ -552,6 +654,104 @@ print("\\nNext step: click 'Save Version -> Save & Run All' in Kaggle or downloa
 def build_colab_notebooks() -> None:
     out = ROOT / "notebooks" / "colab"
 
+    # 00: Global Colab Pre-flight Diagnostic
+    save_nb(out / "00_colab_diagnostic.ipynb", make_nb("Colab 00 - Global Diagnostic", [
+        md("""# Colab 00 — Automated Pre-Flight Diagnostic
+
+Run this single notebook first in Google Colab to automatically validate:
+- Google Drive mount & persistent write access
+- CPU, RAM, disk, PyTorch, CUDA, GPU VRAM & TF32 settings
+- Installed library versions vs `requirements/colab.txt`
+- Optional Julia / PySR presence (non-destructive)
+- `PREREGISTRATION.json` hash integrity
+- Checkpoint save/resume equivalence & Kaggle bundle availability
+
+Outputs a structured report (`logs/colab_diagnostic_report.json`) with `PASS` / `FAIL` / `NOT TESTED` / `BLOCKED` statuses.""", "c0_intro"),
+        code(COLAB_BOOTSTRAP, "c0_boot"),
+        code("""import importlib, importlib.metadata as md, json, subprocess, sys, tempfile, shutil, time
+from pathlib import Path
+import numpy as np, torch
+
+report = {"platform": paths.platform, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "checks": []}
+def record(name, status, detail=""):
+    report["checks"].append({"check": name, "status": status, "detail": str(detail)})
+    print(f"[{status:10s}] {name} -> {detail}", flush=True)
+
+# 1. Google Drive persistence
+drive_ok = Path("/content/drive/MyDrive").exists()
+record("Google Drive persistence", "PASS" if drive_ok else "NOT TESTED",
+       f"work_root={paths.work_root} (drive_mounted={drive_ok})")
+
+# 2. Check for uploaded Kaggle bundle
+bundle_cand = paths.bundles_dir / "kaggle_full_results_bundle.tar.gz"
+record("Kaggle bundle detected", "PASS" if bundle_cand.exists() else "NOT TESTED",
+       str(bundle_cand) if bundle_cand.exists() else f"not found at {bundle_cand}")
+
+# 3. Compute & CUDA / TF32
+record("Hardware profile", "PASS", f"CPU={hw.cpu_count}, RAM_avail={hw.ram_available_gb}GB, disk_free={hw.disk_free_gb}GB")
+if hw.cuda_available:
+    tf32_cudnn = getattr(torch.backends.cudnn, "allow_tf32", None)
+    tf32_matmul = getattr(torch.backends.cuda.matmul, "allow_tf32", None)
+    x = torch.randn(32, 32, device="cuda")
+    _ = float((x @ x).sum().item())
+    record("CUDA GPU compute", "PASS", f"{hw.gpu_name} (VRAM {hw.gpu_vram_total_gb} GB, CUDA {hw.cuda_version}, tf32_cudnn={tf32_cudnn}, tf32_matmul={tf32_matmul})")
+else:
+    record("CUDA GPU compute", "BLOCKED", "No GPU runtime active (Runtime -> Change runtime type -> T4 GPU to test CUDA)")
+
+# 4. Dependencies
+pkgs = [
+    ("numpy", "numpy"), ("scipy", "scipy"), ("pandas", "pandas"),
+    ("sklearn", "scikit-learn"), ("matplotlib", "matplotlib"),
+    ("sympy", "sympy"), ("torch", "torch"), ("torchdiffeq", "torchdiffeq"),
+    ("pysindy", "pysindy"), ("gplearn", "gplearn"),
+    ("scanpy", "scanpy"), ("anndata", "anndata"), ("scvelo", "scvelo"), ("psutil", "psutil"),
+]
+missing, versions = [], {}
+for mod_n, dist_n in pkgs:
+    try:
+        importlib.import_module(mod_n)
+        versions[dist_n] = md.version(dist_n)
+    except Exception as e:
+        missing.append(f"{dist_n}: {str(e)[:60]}")
+record("Core Python dependencies", "PASS" if not missing else "FAIL", f"{len(versions)} OK" + (f"; missing={missing}" if missing else ""))
+
+# 5. Optional PySR/Julia
+if importlib.util.find_spec("pysr") is not None:
+    record("PySR package", "PASS", f"installed (julia on PATH: {shutil.which('julia') or 'managed by juliapkg'})")
+else:
+    record("PySR package", "NOT TESTED", "optional; install pysr only if running free-form symbolic regression")
+
+# 6. Pre-registration
+pr = subprocess.run([sys.executable, str(paths.repo_root / "checks" / "prereg.py"), "verify"], cwd=str(paths.repo_root), capture_output=True, text=True)
+record("PREREGISTRATION.json verify", "PASS" if pr.returncode == 0 else "FAIL", pr.stdout.strip().replace("\\n", " | "))
+
+# 7. Checkpoint & exact resume mini-test (CPU)
+try:
+    sys.path.insert(0, str(paths.repo_root / "real_data" / "src"))
+    from real_node import train_vel_node, field_np
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(0, 1, (60, 8)).astype(np.float32)
+    V = (-0.4 * Z + 0.1).astype(np.float32)
+    W = np.ones(60, dtype=np.float32)
+    tr, va = np.arange(40), np.arange(40, 60)
+    cfg_t = dict(hidden=16, lr=0.003, epochs=12, patience=50, lam_reg=0.001, reg_type="magnitude", train_subsample=0.8)
+    with tempfile.TemporaryDirectory() as td:
+        ck = Path(td) / "colab_diag.pt"
+        f1, _ = train_vel_node(Z, V, W, tr, va, cfg_t, seed=0, device="cpu", log=lambda _: None)
+        train_vel_node(Z, V, W, tr, va, dict(cfg_t, epochs=6), seed=0, device="cpu", checkpoint_path=ck, checkpoint_every=3, resume=False, log=lambda _: None)
+        f2, _ = train_vel_node(Z, V, W, tr, va, cfg_t, seed=0, device="cpu", checkpoint_path=ck, checkpoint_every=3, resume=True, log=lambda _: None)
+        diff = float(np.max(np.abs(field_np(f1, Z) - field_np(f2, Z))))
+    record("CPU checkpoint & resume equivalence", "PASS" if diff < 1e-6 else "FAIL", f"max_field_diff={diff:.2e}")
+except Exception as e:
+    record("CPU checkpoint & resume equivalence", "FAIL", str(e)[:120])
+
+report["package_versions"] = versions
+from cloud_core import atomic_json_dump
+out_rep = paths.logs_dir / "colab_diagnostic_report.json"
+atomic_json_dump(report, out_rep)
+print(f"\\nSaved Colab diagnostic report to: {out_rep}")""", "c0_run"),
+    ], "colab"))
+
     # 01: Colab Environment
     save_nb(out / "01_colab_environment.ipynb", make_nb("Colab 01 - Environment Setup", [
         md("""# Colab 01 — Environment Setup & Drive Persistence
@@ -683,19 +883,25 @@ for f in files[:2]:
 - Compare Pancreas E15.5, Dentate Gyrus, Erythroid Gastrulation, Synthetic dropout regimes (10%–60%), and Perturb-seq proof of concept.
 - Run `verify_results.py --strict`, `consistency.py`, and `prereg.py verify`.""", "c5_intro"),
         code(COLAB_BOOTSTRAP, "c5_boot"),
-        code("""import subprocess, sys, json, numpy as np
+        code("""# Auto-select imported Kaggle bundle if available, else fall back to repo results
+import subprocess, sys, json, numpy as np
 import pandas as pd
 
+imported_root = paths.work_root / "imported_kaggle"
+RESULTS_ROOT = imported_root if (imported_root / "real_data" / "results" / "real").exists() else paths.repo_root
+real_dir = RESULTS_ROOT / "real_data" / "results" / "real"
+synth_dir = RESULTS_ROOT / "synthetic" / "results" / "synth"
+toggle_dir = RESULTS_ROOT / "project" / "results" / "phase1"
+print("Analyzing results from:", RESULTS_ROOT)
+
 for label, args in [
-    ("verify_results --strict", ["checks/verify_results.py", "--strict"]),
-    ("consistency", ["checks/consistency.py"]),
+    ("verify_results --strict", ["checks/verify_results.py", "--strict", "--dirs", str(real_dir), str(synth_dir), str(toggle_dir)]),
+    ("consistency", ["checks/consistency.py", "--real", str(real_dir), "--synth", str(synth_dir), "--toggle", str(toggle_dir)]),
     ("prereg verify", ["checks/prereg.py", "verify"]),
 ]:
     print(f"\\n===== {label} =====")
     subprocess.run([sys.executable] + args, cwd=str(paths.repo_root), check=False)""", "c5_audit"),
         code("""# Build summary DataFrame across all real tissues & dropout regimes
-real_dir = paths.repo_root / "real_data" / "results" / "real"
-synth_dir = paths.repo_root / "synthetic" / "results" / "synth"
 
 rows = []
 for name, pat in [
@@ -747,7 +953,17 @@ display(pd.DataFrame(drows)) if "display" in globals() else print(pd.DataFrame(d
 - Display the generated PNG figures inline for visual inspection and manuscript preparation.""", "c6_intro"),
         code(COLAB_BOOTSTRAP, "c6_boot"),
         code("""import subprocess, sys
-subprocess.run([sys.executable, "make_figures.py", "--out", str(paths.figures_dir)], cwd=str(paths.repo_root), check=True)""", "c6_gen"),
+imported_root = paths.work_root / "imported_kaggle"
+RESULTS_ROOT = imported_root if (imported_root / "real_data" / "results" / "real").exists() else paths.repo_root
+real_dir = RESULTS_ROOT / "real_data" / "results" / "real"
+synth_dir = RESULTS_ROOT / "synthetic" / "results" / "synth"
+print("Generating figures from:", RESULTS_ROOT, "->", paths.figures_dir)
+subprocess.run([
+    sys.executable, "make_figures.py",
+    "--real-dir", str(real_dir),
+    "--synth-dir", str(synth_dir),
+    "--out", str(paths.figures_dir),
+], cwd=str(paths.repo_root), check=True)""", "c6_gen"),
         code("""from IPython.display import Image, display
 pngs = sorted(paths.figures_dir.glob("*.png"))
 if not pngs:
@@ -762,7 +978,7 @@ for p in pngs:
 def main() -> None:
     build_kaggle_notebooks()
     build_colab_notebooks()
-    print("All 12 notebooks generated successfully.")
+    print("All 14 notebooks generated successfully.")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,15 @@ from .checkpoints import atomic_json_dump, sha256_file
 from .config import get_git_commit
 
 
+def _archive_path(f: Path, base: Path) -> str:
+    """Compute a collision-free relative archive path (handles files outside ``base``)."""
+    if f.is_relative_to(base):
+        return f.relative_to(base).as_posix()
+    # Preserve immediate parent folder name to avoid collisions (e.g., multiple checkpoints/*/latest.pt)
+    parent = f.parent.name
+    return f"external/{parent}/{f.name}" if parent else f"external/{f.name}"
+
+
 def build_manifest(
     root: Path | str,
     files: Iterable[Path],
@@ -24,10 +33,18 @@ def build_manifest(
     """Compute a SHA-256 integrity manifest for a collection of files under ``root``."""
     base = Path(root).resolve()
     entries = []
+    seen_arc: set[str] = set()
     for f in sorted(set(Path(x).resolve() for x in files)):
         if not f.is_file():
             continue
-        rel = f.relative_to(base).as_posix()
+        rel = _archive_path(f, base)
+        if rel in seen_arc:
+            # Disambiguate rare parent+name collision outside base
+            stem_idx = 2
+            while f"{rel}.{stem_idx}" in seen_arc:
+                stem_idx += 1
+            rel = f"{rel}.{stem_idx}"
+        seen_arc.add(rel)
         entries.append(
             {
                 "path": rel,
@@ -66,12 +83,24 @@ def export_bundle(
         for f in dp.rglob("*"):
             if not f.is_file():
                 continue
-            rel = f.relative_to(base).as_posix() if f.is_relative_to(base) else f.name
+            rel = _archive_path(f, base)
             if any(f.match(pat) or Path(rel).match(pat) for pat in excludes):
                 continue
             collected.append(f)
 
     manifest = build_manifest(base, collected, metadata=metadata)
+    path_map = {}
+    seen_arc: set[str] = set()
+    for f in sorted(set(collected)):
+        arc = _archive_path(f, base)
+        if arc in seen_arc:
+            stem_idx = 2
+            while f"{arc}.{stem_idx}" in seen_arc:
+                stem_idx += 1
+            arc = f"{arc}.{stem_idx}"
+        seen_arc.add(arc)
+        path_map[f] = arc
+
     out = Path(output_tar_gz).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     manifest_tmp = out.with_suffix(".manifest.json")
@@ -79,11 +108,7 @@ def export_bundle(
 
     with tarfile.open(out, "w:gz") as tf:
         tf.add(manifest_tmp, arcname="MANIFEST.json")
-        for f in sorted(set(collected)):
-            if f.is_relative_to(base):
-                arcname = f.relative_to(base).as_posix()
-            else:
-                arcname = f"external/{f.name}"
+        for f, arcname in path_map.items():
             tf.add(f, arcname=arcname)
 
     manifest_tmp.unlink(missing_ok=True)

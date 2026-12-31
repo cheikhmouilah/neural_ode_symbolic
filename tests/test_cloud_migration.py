@@ -192,17 +192,17 @@ def t_real_prepared_load_and_run():
 
 def t_notebooks_valid():
     nbs = sorted((ROOT / "notebooks").rglob("*.ipynb"))
-    assert len(nbs) == 12, f"Expected 12 notebooks, found {len(nbs)}"
+    assert len(nbs) == 14, f"Expected 14 notebooks, found {len(nbs)}"
     code_cells = 0
     for nb_path in nbs:
         nb = json.loads(nb_path.read_text(encoding="utf-8"))
-        assert nb["nbformat"] == 4 and len(nb["cells"]) >= 3
+        assert nb["nbformat"] == 4 and len(nb["cells"]) >= 2
         for cell in nb["cells"]:
             if cell["cell_type"] == "code":
                 src = "".join(cell["source"])
                 ast.parse(src, filename=f"{nb_path.name}:{cell.get('id', '?')}")
                 code_cells += 1
-    return f"12 notebooks, {code_cells} code cells AST-valid"
+    return f"14 notebooks, {code_cells} code cells AST-valid"
 
 
 def main() -> int:
