@@ -184,3 +184,8 @@ La prochaine analyse doit enregistrer, à la même convention temporelle (avant/
 6. versions et flags de précision/déterminisme.
 
 Il faut ensuite lancer un contrôle séparé avec les flags de déterminisme activés (dans une session Python fraîche, en définissant `CUBLAS_WORKSPACE_CONFIG` avant l'import/initialisation CUDA). Ne pas activer ces flags silencieusement dans le runner officiel et ne pas modifier les hyperparamètres ou seuils préenregistrés. Aucune correction du code scientifique n'est justifiée à partir de la seule trace actuelle.
+
+
+## 10. Notebook suivant
+
+Le notebook exploratoire `notebooks/colab/10_cpu_gpu_deterministic_layertrace.ipynb` a été ajouté et vérifié au format notebook 4. Il active `torch.use_deterministic_algorithms(True)`, `CUBLAS_WORKSPACE_CONFIG=:4096:8` (avant l'import de PyTorch) et désactive TF32. Il force un état initial CPU partagé et collecte les activations par module, gradients par paramètre avant/après clipping, paramètres avant/après mise à jour, moments Adam et validation. Il doit être lancé dans un runtime Colab fraîchement redémarré pour garantir que la configuration cuBLAS soit prise en compte. Il n'a pas encore été exécuté ; aucun résultat n'est anticipé.
