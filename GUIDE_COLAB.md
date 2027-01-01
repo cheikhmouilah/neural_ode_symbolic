@@ -37,7 +37,7 @@
 
 ---
 
-## 3. Présentation des 6 notebooks Colab
+## 3. Présentation des 7 notebooks Colab
 
 | Ordre | Notebook | Fonction | Dépendance externe |
 | :---: | :--- | :--- | :--- |
@@ -46,7 +46,7 @@
 | **3** | `notebooks/colab/03_neural_ode_testing.ipynb` | Exécute `smoke_test.py` (sans PySR/real), teste l'entraînement et la reprise exacte par checkpoint `.pt` | Aucune donnée lourde requise |
 | **4** | `notebooks/colab/04_symbolic_distillation.ipynb` | Démonstration $n \in \{1,2,4\}$ vs continu (`test_discrete_n.py`) et inspection des équations réelles distillées | Dépôt cloné |
 | **5** | `notebooks/colab/05_results_analysis.ipynb` | Audite les résultats (`verify_results.py --strict`, `consistency.py`), génère les tableaux synthétiques Pandas | JSON résultats ou bundle Kaggle |
-| **6** | `notebooks/colab/06_visualization.ipynb` | Régénère et affiche inline toutes les figures PNG/PDF de l'article (`make_figures.py`) | JSON résultats |
+| **6** | `notebooks/colab/06_visualization.ipynb` | Régénère et affiche inline toutes les figures PNG/PDF de l'article (`make_figures.py`) | JSON résultats |\n| **7** | `notebooks/colab/07_cpu_gpu_replay.ipynb` | Rejoue seed 0 sur CPU puis CUDA avec code/config/données identiques, compare les métriques et sauvegarde les preuves dans Drive. Diagnostic uniquement, pas une campagne officielle. | GPU T4, `prepared.npz` avec SHA-256 attendu |
 
 ---
 
