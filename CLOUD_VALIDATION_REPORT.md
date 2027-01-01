@@ -25,7 +25,7 @@ All 4 bugs below were discovered by real automated testing and static audit, the
 - `notebooks/kaggle/00_kaggle_diagnostic.ipynb` (outputs `logs/kaggle_diagnostic_report.json`)
 - `notebooks/colab/00_colab_diagnostic.ipynb` (outputs `logs/colab_diagnostic_report.json`)
 
-*(Total validated notebooks in the original cloud-migration audit: **14 notebooks, 46 code cells**. The additional `notebooks/colab/07_cpu_gpu_replay.ipynb` is a new diagnostic notebook on `chatgpt-audit`; it has not yet been executed in live Colab..)*
+*(Total validated notebooks in the original cloud-migration audit: **14 notebooks, 46 code cells**. The additional `notebooks/colab/07_cpu_gpu_replay.ipynb` adds 4 code cells (15 notebooks, 50 code cells total) on `chatgpt-audit`; it has not yet been executed in live Colab..)*
 
 ---
 
@@ -36,7 +36,7 @@ All 4 bugs below were discovered by real automated testing and static audit, the
 | **Core & Imports** | All 13 core modules import cleanly (no global dtype clash) | **PASS** | `tests/test_cloud_migration.py` |
 | **Paths & Configs** | `local`, `kaggle`, `colab`, `oci` path profiles & configs | **PASS** | `tests/test_cloud_migration.py` |
 | **Hardware & Fallback** | CPU/RAM/disk detection & graceful `cuda` → `cpu` fallback | **PASS** | `cpu=8`, `cuda=False`, fallback=`cpu` |
-| **Notebooks** | All 15 Kaggle & Colab notebooks JSON + Python AST (46 existing code cells; new replay notebook added after the original static audit) | **PASS** | `tests/test_cloud_migration.py` |
+| **Notebooks** | All 15 Kaggle & Colab notebooks JSON + Python AST (50 code cells (46 original + 4 replay)) | **PASS** | `tests/test_cloud_migration.py` |
 | **Multi-Interrupt Resume** | `real_node` `0→10→20→30` + post-complete rerun | **PASS** | `diff=0.00e+00`, `best_ep=29` |
 | **Mid-Stage Crash Resume** | `toggle node` (`float64 dopri5`) mid-stage-0 crash & resume | **PASS** | `diff=0.00e+00`, `history_len=1 vs 1` |
 | **Trainer Resume (all 4)** | `real_node`, `synth traj_node`, `toggle node`, `coupled (u,s)` | **PASS** | `0.00e+00` on all 4 trainers |
