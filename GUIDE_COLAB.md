@@ -63,7 +63,7 @@ Ces notebooks sont des diagnostics exploratoires séparés des campagnes officie
 | `12_cpu_gpu_full_training_precision.ipynb` | Entraînement exploratoire complet float32/float64 sur CPU/T4, même état initial et suivi Adam | `cpu_gpu_training_precision_seed0/` |
 | `13_cpu_gpu_float64_transition_repeatability.ipynb` | Deux répétitions CPU float64 et deux GPU float64, avec checkpoints rapprochés entre 160 et 360 | `cpu_gpu_float64_transition_seed0/` |
 | `14_cpu_gpu_shared_state_adam_forensics.ipynb` | Forward/backward à états tardifs identiques, puis mise à jour Adam isolée avec gradients communs et modes foreach | `cpu_gpu_shared_state_adam_seed0/` |
-| `15_cpu_gpu_synchronized_multistep.ipynb` | Rejeu synchronisé CPU-canonique : compare à chaque étape les gradients/clipping et les mises à jour locales, puis contrôle Adam avec gradient CPU commun | `cpu_gpu_synchronized_multistep_seed0/` |
+| `15_cpu_gpu_synchronized_multistep.ipynb` | Rejeu synchronisé CPU-canonique : compare à chaque étape les gradients/clipping et les mises à jour locales, puis contrôle Adam avec gradient CPU commun | `cpu_gpu_synchronized_multistep_seed0/` | [Résultats](docs/CPU_GPU_SYNCHRONIZED_MULTISTEP_RESULTS_20270101.md)
 
 **Précautions d'exécution :**
 - Les notebooks 07 à 15 sont des audits et non des campagnes officielles. Les résultats ne doivent pas être substitués aux sorties du runner de production.
