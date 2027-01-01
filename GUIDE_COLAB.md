@@ -63,6 +63,8 @@ Ces notebooks sont des diagnostics exploratoires séparés des campagnes officie
 
 **Précautions :** les notebooks 07 à 11 s'exécutent depuis la branche `chatgpt-audit`. Les notebooks 10 et 11 nécessitent un runtime Colab fraîchement redémarré, car ils configurent `CUBLAS_WORKSPACE_CONFIG` avant l'import de PyTorch. Le Notebook 11 n'a pas encore été exécuté ; ses résultats doivent être examinés avant toute conclusion sur float64 ou les opérations élémentaires.
 
+| `12_cpu_gpu_full_training_precision.ipynb` | Entraînement complet exploratoire en float32/float64 sur CPU/T4, même état initial et suivi Adam | `cpu_gpu_training_precision_seed0/` |
+
 ---
 
 ## 4. Synchroniser Kaggle → Google Colab via Google Drive
