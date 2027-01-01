@@ -9,7 +9,7 @@ Verifies:
    across all 4 Neural ODE trainers (toggle float64, real_node float32, synth rk4, coupled u/s).
 5. Bundle export, import, and SHA-256 tamper detection work cleanly.
 6. Real prepared.npz dataset loads and runs cleanly through real_node & real_identify.
-7. All 12 Kaggle & Colab notebooks parse as valid nbformat v4.5 JSON with valid Python syntax.
+7. All 15 Kaggle & Colab notebooks parse as valid nbformat v4.5 JSON with valid Python syntax.
 """
 
 from __future__ import annotations
@@ -192,7 +192,7 @@ def t_real_prepared_load_and_run():
 
 def t_notebooks_valid():
     nbs = sorted((ROOT / "notebooks").rglob("*.ipynb"))
-    assert len(nbs) == 14, f"Expected 14 notebooks, found {len(nbs)}"
+    assert len(nbs) == 15, f"Expected 15 notebooks, found {len(nbs)}"
     code_cells = 0
     for nb_path in nbs:
         nb = json.loads(nb_path.read_text(encoding="utf-8"))
@@ -202,7 +202,7 @@ def t_notebooks_valid():
                 src = "".join(cell["source"])
                 ast.parse(src, filename=f"{nb_path.name}:{cell.get('id', '?')}")
                 code_cells += 1
-    return f"14 notebooks, {code_cells} code cells AST-valid"
+    return f"15 notebooks, {code_cells} code cells AST-valid"
 
 
 def main() -> int:
@@ -215,7 +215,7 @@ def main() -> int:
     run_test("Checkpoint & exact resume: coupled (u,s) node", t_resume_coupled_us)
     run_test("Bundle export/import & SHA-256 tamper detection", t_bundle_sync_and_tamper)
     run_test("Real Pancreas prepared.npz load & mini-train", t_real_prepared_load_and_run)
-    run_test("All 12 Kaggle/Colab notebooks JSON + AST validation", t_notebooks_valid)
+    run_test("All 15 Kaggle/Colab notebooks JSON + AST validation", t_notebooks_valid)
 
     passed = sum(1 for r in results if r["status"] == "PASS")
     total = len(results)
