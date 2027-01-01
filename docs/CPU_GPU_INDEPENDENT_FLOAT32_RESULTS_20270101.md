@@ -145,3 +145,13 @@ Dans Google Drive :
 - `independent_float32_manifest.partial.json` (sauvegarde intermédiaire, supersédée par le manifeste final)
 
 Notebook : [17_cpu_gpu_independent_float32.ipynb](https://github.com/cheikhmouilah/neural_ode_symbolic/blob/chatgpt-audit/notebooks/colab/17_cpu_gpu_independent_float32.ipynb)
+
+
+## 9. Diagnostic suivant — Notebook 18 : runner officiel et normalisation native
+
+Le Notebook 18 remplace la normalisation CPU partagée de ce diagnostic par l'appel direct à `real_node.train_vel_node`, avec normalisation calculée sur le périphérique réellement utilisé. Il compare deux entraînements indépendants CPU/T4 avec la configuration officielle, les données préparées vérifiées et la graine 0.
+
+- Notebook : [18_cpu_gpu_official_runner_native_norm.ipynb](https://github.com/cheikhmouilah/neural_ode_symbolic/blob/chatgpt-audit/notebooks/colab/18_cpu_gpu_official_runner_native_norm.ipynb)
+- Protocole : [CPU_GPU_OFFICIAL_RUNNER_NATIVE_NORM_PROTOCOL_20270101.md](CPU_GPU_OFFICIAL_RUNNER_NATIVE_NORM_PROTOCOL_20270101.md)
+
+Le notebook est préparé mais n'a pas encore été exécuté. Aucun résultat CPU/T4 avec normalisation native n'est anticipé dans le présent rapport. L'archive Colab attendue est `official_runner_native_norm_seed0.zip`.
