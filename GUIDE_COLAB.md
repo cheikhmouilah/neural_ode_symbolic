@@ -48,6 +48,21 @@
 | **5** | `notebooks/colab/05_results_analysis.ipynb` | Audite les résultats (`verify_results.py --strict`, `consistency.py`), génère les tableaux synthétiques Pandas | JSON résultats ou bundle Kaggle |
 | **6** | `notebooks/colab/06_visualization.ipynb` | Régénère et affiche inline toutes les figures PNG/PDF de l'article (`make_figures.py`) | JSON résultats |\n| **7** | `notebooks/colab/07_cpu_gpu_replay.ipynb` | Rejoue seed 0 sur CPU puis CUDA avec code/config/données identiques, compare les métriques et sauvegarde les preuves dans Drive. Diagnostic uniquement, pas une campagne officielle. | GPU T4, `prepared.npz` avec SHA-256 attendu |
 
+
+## 3 bis. Notebooks d'audit CPU/GPU — branche `chatgpt-audit`
+
+Ces notebooks sont des diagnostics exploratoires séparés des campagnes officielles. Ils ne modifient ni les paramètres, ni les seuils préenregistrés, ni les résultats historiques.
+
+| Notebook | Fonction | Sorties Drive |
+| :--- | :--- | :--- |
+| `07_cpu_gpu_replay.ipynb` | Rejeu seed 0 CPU/T4, données et code identiques | `cpu_gpu_replay_seed0/` |
+| `08_cpu_gpu_repeatability.ipynb` | Deux répétitions CPU et deux GPU, pour séparer variabilité intra-périphérique et inter-périphérique | `cpu_gpu_repeatability_seed0/` |
+| `09_cpu_gpu_gradient_trace.ipynb` | Trace des gradients, paramètres et pertes à étapes fixes avec un état initial commun | `cpu_gpu_gradient_trace_seed0/` |
+| `10_cpu_gpu_deterministic_layertrace.ipynb` | Contrôles déterministes, activations par couche, gradients, clipping et moments Adam | `cpu_gpu_deterministic_layertrace_seed0/` |
+| `11_cpu_gpu_linear_tanh_precision.ipynb` | Test isolé Linear/Tanh, forward/backward, float32 vs float64 | `cpu_gpu_operator_test_seed0/` |
+
+**Précautions :** les notebooks 07 à 11 s'exécutent depuis la branche `chatgpt-audit`. Les notebooks 10 et 11 nécessitent un runtime Colab fraîchement redémarré, car ils configurent `CUBLAS_WORKSPACE_CONFIG` avant l'import de PyTorch. Le Notebook 11 n'a pas encore été exécuté ; ses résultats doivent être examinés avant toute conclusion sur float64 ou les opérations élémentaires.
+
 ---
 
 ## 4. Synchroniser Kaggle → Google Colab via Google Drive
