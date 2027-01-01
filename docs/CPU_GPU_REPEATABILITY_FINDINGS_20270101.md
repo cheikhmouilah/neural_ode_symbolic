@@ -124,3 +124,8 @@ D. Enregistrer dans le manifeste les versions exactes de NumPy, SciPy, scikit-le
 E. Garder l'audit STLSQ distinct : les différences STLSQ peuvent être une conséquence de champs NODE différents. Ne modifier aucun seuil avant cette analyse.
 
 Ce test permettra de distinguer l'effet de l'initialisation, les différences de forward/backward et l'accumulation des écarts pendant l'optimisation.
+
+
+## 8. Mise en œuvre du diagnostic suivant
+
+Le notebook exploratoire `notebooks/colab/09_cpu_gpu_gradient_trace.ipynb` a été ajouté à la branche `chatgpt-audit`. Il vérifie le blob de `real_node.py`, construit un état initial unique sur CPU puis le copie à l'identique sur CPU et CUDA, et compare les gradients, pertes et paramètres aux étapes fixes jusqu'à la limite d'entraînement/arrêt anticipé. Il enregistre également les flags PyTorch/CUDA disponibles. Ce notebook est encore à exécuter ; aucun résultat de ce diagnostic n'est présumé dans le présent rapport.
