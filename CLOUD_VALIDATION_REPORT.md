@@ -25,7 +25,7 @@ All 4 bugs below were discovered by real automated testing and static audit, the
 - `notebooks/kaggle/00_kaggle_diagnostic.ipynb` (outputs `logs/kaggle_diagnostic_report.json`)
 - `notebooks/colab/00_colab_diagnostic.ipynb` (outputs `logs/colab_diagnostic_report.json`)
 
-*(Total validated notebooks in the original cloud-migration audit: **14 notebooks, 46 code cells**. The additional `notebooks/colab/07_cpu_gpu_replay.ipynb` adds 4 code cells (15 notebooks, 50 code cells total) on `chatgpt-audit`; it has not yet been executed in live Colab..)*
+*(Total validated notebooks in the original cloud-migration audit: **14 notebooks, 46 code cells**. The additional `notebooks/colab/07_cpu_gpu_replay.ipynb` adds 4 code cells (15 notebooks, 50 code cells total) on `chatgpt-audit`; it has not yet been executed in live Colab.)*
 
 ---
 
