@@ -1,49 +1,52 @@
 # Notebook 14 — Shared-state CPU/GPU forward-backward and Adam forensics
 
 **Date:** 2027-01-01  
+**Status:** latest rerun reviewed; source/commit provenance consistent.  
 **Scope:** diagnostic only; no production runner, configuration, preregistered criterion, or historical result was changed.
 
-## Input archive and execution environment
+## 1. Reviewed archive and reproducibility identifiers
 
-Reviewed archive: `cpu_gpu_shared_state_adam_seed0-20270101T165027Z-1-001.zip`.
+Latest reviewed archive: `cpu_gpu_shared_state_adam_seed0-20270101T165811Z-1-001.zip`.
 
-The archive contains `shared_state_adam_forensics_manifest.json` with a complete result payload. It records:
+It contains `cpu_gpu_shared_state_adam_seed0/shared_state_adam_forensics_manifest.json` (28,843 bytes; SHA256 `ff49b9818c8fa9a69de35b17e71163aa41781ee3bd55546a192826f0b8fb0e1c`).
 
-- Python 3.13.18; PyTorch 2.14.1+cu130; CUDA 13.0; NVIDIA Tesla T4.
-- Seed 0; 8 retained genes: Ghrl, Gnas, Ins2, Nnat, Chga, Clu, Isl1, Cpe.
-- 1,816 training rows in the diagnostic subset.
-- Deterministic algorithms enabled; cuDNN deterministic enabled; benchmark disabled; TF32 disabled; `CUBLAS_WORKSPACE_CONFIG=:4096:8`.
+Manifest identifiers:
+
+- UTC execution time: `2027-01-01T16:56:17Z`.
+- Branch/commit: `chatgpt-audit` / `4b26b6e47ca08fa30d1c96ccc1644e6791d8a4c2`.
+- Notebook file blob at that commit: `a9ce78f8ba8b7daeca4200c7e2ce22e0c9c9ab81`.
+- `real_node.py` blob: `102856c6baa31b9883516c05adfae78834bd39b9`.
 - Prepared-data SHA256: `5ca69a6d1144f370655b02a7458a7a5a8653db50a36d7b1498fbfd7eb1c45599`.
 - Config SHA256: `a606d8c808d3a02ba235dbbf491a97f457483cda80d19357b49c9fd13f592b4d`.
-- `real_node.py` blob: `102856c6baa31b9883516c05adfae78834bd39b9`.
+- Seed 0; 8 retained genes: Ghrl, Gnas, Ins2, Nnat, Chga, Clu, Isl1, Cpe; 1,816 training rows in the diagnostic subset.
+- Python 3.13.18; PyTorch 2.14.1+cu130; CUDA 13.0; NVIDIA Tesla T4.
+- Deterministic algorithms enabled; cuDNN deterministic enabled; benchmark disabled; TF32 disabled; `CUBLAS_WORKSPACE_CONFIG=:4096:8`.
 
-The diagnostic deliberately computes one CPU float64 normalization scalar and shares it between CPU and CUDA. This is an isolation policy, not an exact reproduction of the production runner's device-local normalization.
+The exact Notebook 14 source at the manifest's commit was fetched and inspected. It contains `ref_model=VF(d,hidden).cpu().double()`, the explicit float64 parameter assertion, and float64 CPU/CUDA evaluation models. Thus, unlike the earlier archive that declared pre-fix commit `571add62...`, this latest archive's commit identifier points to the corrected notebook source. The earlier archive is superseded by this rerun.
 
-## 1. Shared-state forward/backward
+## 2. Shared-state forward/backward
 
-A single CPU float64 reference trajectory supplied identical network parameters and Adam checkpoints at steps 160, 180, 190, 195, and 200. Each checkpoint was evaluated independently on CPU and CUDA using the same float64 inputs.
+A single CPU float64 reference trajectory supplied identical network parameters and Adam checkpoints at steps 160, 180, 190, 195, and 200. Each checkpoint was evaluated independently on CPU and CUDA using identical float64 inputs.
 
 | Reference step | Absolute loss difference | Maximum relative activation difference | Maximum relative gradient difference |
 |---:|---:|---:|---:|
-| 160 | 5.55e-17 | 1.04e-15 | 5.35e-14 |
-| 180 | 1.11e-16 | 1.04e-15 | 6.95e-14 |
-| 190 | 1.11e-16 | 1.04e-15 | 4.30e-14 |
-| 195 | 1.11e-16 | 1.03e-15 | 4.44e-14 |
-| 200 | 0.00e+00 | 1.04e-15 | 6.48e-14 |
+| 160 | 0.00e+00 | 1.06e-15 | 7.87e-14 |
+| 180 | 0.00e+00 | 1.03e-15 | 5.52e-14 |
+| 190 | 0.00e+00 | 1.03e-15 | 5.12e-14 |
+| 195 | 0.00e+00 | 1.01e-15 | 3.31e-14 |
+| 200 | 1.11e-16 | 1.02e-15 | 4.91e-14 |
 
-The per-parameter gradient cosine similarities are effectively 1. The recorded CPU/GPU forward and backward computations are therefore numerically indistinguishable at float64 precision for these *shared late states*.
+Gradient cosine similarities are effectively 1. Activation maximum absolute differences are at most 2.22e-16; gradient maximum absolute differences are at most 1.27e-15. In this controlled comparison, the CPU and CUDA forward/backward computations are numerically indistinguishable to float64 precision for the tested shared states.
 
-## 2. One isolated Adam update
+## 3. One isolated Adam update
 
-At the post-update step-200 reference state, one gradient was computed on CPU and clipped once before being copied identically to both devices. Its pre-clipping norm was 0.16316279668322006; the clipping factor was 1.0, so no clipping was applied.
+At the post-update step-200 reference state, one gradient was computed on CPU and copied identically to both devices. The pre-clipping norm was 0.1631627987444367 and the clip factor was 1.0, so no clipping was applied.
 
-Three Adam configurations were tested:
-
-- default (`foreach=None`);
-- `foreach=False`;
-- `foreach=True`.
-
-For all three configurations, the largest absolute CPU/CUDA parameter difference after one update was 1.734723475976807e-18 (largest relative L2 difference approximately 3.8e-19). The recorded `exp_avg` and `exp_avg_sq` states were exactly equal between CPU and CUDA.
+| Adam mode | Maximum absolute CPU/CUDA parameter difference | Maximum relative L2 parameter difference | CPU/CUDA exp_avg and exp_avg_sq |
+|---|---:|---:|---|
+| Default (`foreach=None`) | 4.34e-19 | 1.64e-19 | Exactly equal |
+| `foreach=False` | 6.94e-18 | 1.52e-18 | Exactly equal |
+| `foreach=True` | 4.34e-19 | 1.64e-19 | Exactly equal |
 
 Profiler observations:
 
@@ -51,26 +54,28 @@ Profiler observations:
 - `foreach=False`: neither CPU nor CUDA recorded foreach operators.
 - `foreach=True`: both CPU and CUDA recorded foreach operators.
 
-Thus, even though the default CPU and CUDA paths dispatched different operator families, that difference did not produce a meaningful discrepancy in this single controlled update.
+Despite the different default dispatch paths, the controlled one-step parameter updates and Adam moment states were essentially identical.
 
-## 3. Interpretation and limitations
+## 4. Interpretation and limitations
 
-These results weaken two simple explanations for the long-run CPU/T4 divergence previously observed:
+This rerun makes two simple explanations for the earlier long-run CPU/T4 divergence unlikely:
 
-1. A substantial CPU/GPU forward/backward discrepancy at the same late float64 parameters and inputs.
-2. A substantial discrepancy caused by one Adam update alone, including the CUDA foreach path, when parameters, moments, step counters, and gradients are held common.
+1. A sizeable CPU/GPU forward/backward discrepancy at identical late float64 parameters and inputs.
+2. A sizeable discrepancy from one Adam update alone, including the CUDA foreach route, when parameters, moments, step counters, and gradients are held common.
 
-They do **not** establish the cause of the multi-step divergence. The diagnostic does not reproduce the full 600-step CPU and CUDA histories from identical states at every step. It cannot exclude cumulative amplification, interactions between successive updates and changing states, earlier-trajectory effects, production-run normalization differences, or other execution-path differences. The result is not evidence that CPU and CUDA training are interchangeable for the full run.
+It does **not** identify the cause of multi-step divergence. The diagnostic does not compare two evolving 600-step trajectories while synchronizing their full states at every step. Cumulative amplification, feedback between successive updates and changing parameters, earlier-trajectory effects, production-run normalization differences, or other execution-path details remain possible. These results do not establish full-run interchangeability between CPU and CUDA.
 
-## 4. Float32/float64 dtype error and source repair
+The diagnostic intentionally computes one CPU float64 normalization scalar and shares it between CPU and CUDA. This is an isolation policy, not an exact reproduction of the production runner's device-local normalization.
 
-The reported exception,
+## 5. Dtype exception and repair
+
+The earlier exception,
 
 `RuntimeError: mat1 and mat2 must have the same dtype, but got Double and Float`,
 
-was caused by constructing `ref_model` with float32 parameters while feeding it float64 `zt`. Loading a float64 state dictionary into a float32 module does not change the module parameter dtype.
+was caused by constructing the reference model with float32 parameters while feeding it float64 `zt`. Loading a float64 state dictionary into a float32 module does not change the module parameter dtype.
 
-The corrected initialization is:
+The corrected initialization in the validated notebook is:
 
 ```python
 ref_model = VF(d, hidden).cpu().double()
@@ -78,12 +83,12 @@ ref_model.load_state_dict(INITIAL64)
 assert all(p.dtype == torch.float64 for p in ref_model.parameters())
 ```
 
-The current `chatgpt-audit` version of Notebook 14 contains this explicit conversion and assertion. It also constructs the CPU/CUDA evaluation models in float64.
+## 6. Saved artifacts and next diagnostic boundary
 
-### Provenance caveat
+The Colab manifest is saved in Google Drive at:
 
-The uploaded manifest declares Git commit `571add62c34b5771634ea3f3c6066504eae39799`. That revision contains the pre-fix initialization (`VF(d,hidden).cpu()`) and therefore cannot, unchanged, have completed the displayed float64 reference loop with double `zt`.
+`/content/drive/MyDrive/neural_ode_symbolic/cpu_gpu_shared_state_adam_seed0/shared_state_adam_forensics_manifest.json`
 
-The `chatgpt-audit` branch was subsequently repaired; its current head is `38a9ebbb2d6dace417fcd79f019f92dc802c698c`, and the notebook now explicitly checks the model dtype. The archive does not include a hash of the exact notebook cell text executed in Colab. Consequently, the numerical payload can be analyzed, but its exact executed-source provenance is not fully established by this manifest. For a fully traceable rerun, load the current notebook from the branch, restart the Colab runtime, execute every cell from the top, and retain the new manifest.
+This report is committed on branch `chatgpt-audit`. No official experiment or manuscript claim should be updated from this diagnostic alone. A useful next investigation is a synchronized multi-step replay that periodically copies the complete state (parameters and Adam moments) across devices, then measures the first step at which loss, gradients, clipping factors, or optimizer state depart. Such a test should remain separately labelled as a diagnostic and should preserve the official runner and preregistered criteria.
 
 Notebook: [14_cpu_gpu_shared_state_adam_forensics.ipynb](https://github.com/cheikhmouilah/neural_ode_symbolic/blob/chatgpt-audit/notebooks/colab/14_cpu_gpu_shared_state_adam_forensics.ipynb)
