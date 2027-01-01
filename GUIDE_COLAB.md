@@ -65,6 +65,7 @@ Ces notebooks sont des diagnostics exploratoires séparés des campagnes officie
 
 | `12_cpu_gpu_full_training_precision.ipynb` | Entraînement complet exploratoire en float32/float64 sur CPU/T4, même état initial et suivi Adam | `cpu_gpu_training_precision_seed0/` |
 | `13_cpu_gpu_float64_transition_repeatability.ipynb` | Deux répétitions CPU float64 et deux GPU float64, avec checkpoints rapprochés entre 160 et 360 | `cpu_gpu_float64_transition_seed0/` |
+| `14_cpu_gpu_shared_state_adam_forensics.ipynb` | Compare forward/backward at identical late-training states, then isolate one Adam update with shared gradients and test foreach modes | `cpu_gpu_shared_state_adam_seed0/` |
 
 ---
 
