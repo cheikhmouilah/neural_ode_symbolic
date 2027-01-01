@@ -51,23 +51,26 @@
 
 ## 3 bis. Notebooks d'audit CPU/GPU — branche `chatgpt-audit`
 
-Ces notebooks sont des diagnostics exploratoires séparés des campagnes officielles. Ils ne modifient ni les paramètres, ni les seuils préenregistrés, ni les résultats historiques.
+Ces notebooks sont des diagnostics exploratoires séparés des campagnes officielles. Ils ne modifient ni les paramètres, ni les seuils préenregistrés, ni les résultats historiques. Les ouvrir explicitement depuis la branche `chatgpt-audit`.
 
-| Notebook | Fonction | Sorties Drive |
+| Notebook | Fonction | Sorties Google Drive |
 | :--- | :--- | :--- |
 | `07_cpu_gpu_replay.ipynb` | Rejeu seed 0 CPU/T4, données et code identiques | `cpu_gpu_replay_seed0/` |
-| `08_cpu_gpu_repeatability.ipynb` | Deux répétitions CPU et deux GPU, pour séparer variabilité intra-périphérique et inter-périphérique | `cpu_gpu_repeatability_seed0/` |
-| `09_cpu_gpu_gradient_trace.ipynb` | Trace des gradients, paramètres et pertes à étapes fixes avec un état initial commun | `cpu_gpu_gradient_trace_seed0/` |
+| `08_cpu_gpu_repeatability.ipynb` | Deux répétitions CPU et deux GPU pour séparer variabilité intra-périphérique et inter-périphérique | `cpu_gpu_repeatability_seed0/` |
+| `09_cpu_gpu_gradient_trace.ipynb` | Trace des gradients, paramètres et pertes à étapes fixes avec état initial commun | `cpu_gpu_gradient_trace_seed0/` |
 | `10_cpu_gpu_deterministic_layertrace.ipynb` | Contrôles déterministes, activations par couche, gradients, clipping et moments Adam | `cpu_gpu_deterministic_layertrace_seed0/` |
 | `11_cpu_gpu_linear_tanh_precision.ipynb` | Test isolé Linear/Tanh, forward/backward, float32 vs float64 | `cpu_gpu_operator_test_seed0/` |
-
-**Précautions :** les notebooks 07 à 11 s'exécutent depuis la branche `chatgpt-audit`. Les notebooks 10 et 11 nécessitent un runtime Colab fraîchement redémarré, car ils configurent `CUBLAS_WORKSPACE_CONFIG` avant l'import de PyTorch. Le Notebook 11 n'a pas encore été exécuté ; ses résultats doivent être examinés avant toute conclusion sur float64 ou les opérations élémentaires.
-
-| `12_cpu_gpu_full_training_precision.ipynb` | Entraînement complet exploratoire en float32/float64 sur CPU/T4, même état initial et suivi Adam | `cpu_gpu_training_precision_seed0/` |
+| `12_cpu_gpu_full_training_precision.ipynb` | Entraînement exploratoire complet float32/float64 sur CPU/T4, même état initial et suivi Adam | `cpu_gpu_training_precision_seed0/` |
 | `13_cpu_gpu_float64_transition_repeatability.ipynb` | Deux répétitions CPU float64 et deux GPU float64, avec checkpoints rapprochés entre 160 et 360 | `cpu_gpu_float64_transition_seed0/` |
-| `14_cpu_gpu_shared_state_adam_forensics.ipynb` | Compare forward/backward at identical late-training states, then isolate one Adam update with shared gradients and test foreach modes | `cpu_gpu_shared_state_adam_seed0/` |
+| `14_cpu_gpu_shared_state_adam_forensics.ipynb` | Forward/backward à états tardifs identiques, puis mise à jour Adam isolée avec gradients communs et modes foreach | `cpu_gpu_shared_state_adam_seed0/` |
+| `15_cpu_gpu_synchronized_multistep.ipynb` | Rejeu synchronisé CPU-canonique : compare à chaque étape les gradients/clipping et les mises à jour locales, puis contrôle Adam avec gradient CPU commun | `cpu_gpu_synchronized_multistep_seed0/` |
 
----
+**Précautions d'exécution :**
+- Les notebooks 07 à 15 sont des audits et non des campagnes officielles. Les résultats ne doivent pas être substitués aux sorties du runner de production.
+- Les notebooks 10 à 15 exigent un runtime Colab fraîchement redémarré et un GPU Tesla T4 ; ils définissent les options déterministes et `CUBLAS_WORKSPACE_CONFIG` avant l'import de PyTorch.
+- Les notebooks 12 à 15 utilisent une normalisation float64 calculée sur CPU puis partagée avec CUDA pour isoler l'exécution des périphériques. Cette convention est différente de la réduction locale du runner officiel.
+- Le Notebook 15 avance une trajectoire CPU de référence et resynchronise paramètres et états Adam vers CUDA avant chaque pas. Il mesure donc la différence d'un pas depuis un état commun ; il ne s'agit pas d'une trajectoire CUDA indépendante de 600 étapes.
+- Le Notebook 15 écrit périodiquement un manifeste partiel pour préserver les mesures déjà terminées en cas d'interruption. À la fin, il produit le manifeste final et un CSV récapitulatif.
 
 ## 4. Synchroniser Kaggle → Google Colab via Google Drive
 
