@@ -91,3 +91,8 @@ Le notebook `notebooks/colab/13_cpu_gpu_float64_transition_repeatability.ipynb` 
 - localiser ensuite la première divergence inter-périphériques dépassant la précision numérique.
 
 Ce sera un test diagnostique isolé. Ne pas modifier les scripts officiels, les hyperparamètres, le dtype de production ou les seuils préenregistrés sur la base de ce seul manifeste.
+
+
+## 8. Notebook 13 — répétabilité float64 et zoom 160–360
+
+Le notebook `notebooks/colab/13_cpu_gpu_float64_transition_repeatability.ipynb` a été ajouté. Il exécute deux répétitions CPU float64 et deux répétitions CUDA float64 avec les mêmes contrôles déterministes, le même état initial et la même normalisation partagée que le Notebook 12. Il vérifie l'égalité intra-périphérique des états, gradients et moments Adam, et enregistre des checkpoints tous les 5 pas entre 160 et 360. Il doit être exécuté avant de pouvoir conclure sur la reproductibilité float64 sur un même périphérique et avant de localiser plus finement le point d'amplification CPU/CUDA.
