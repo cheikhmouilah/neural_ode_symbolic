@@ -129,3 +129,58 @@ Ce test permettra de distinguer l'effet de l'initialisation, les différences de
 ## 8. Mise en œuvre du diagnostic suivant
 
 Le notebook exploratoire `notebooks/colab/09_cpu_gpu_gradient_trace.ipynb` a été ajouté à la branche `chatgpt-audit`. Il vérifie le blob de `real_node.py`, construit un état initial unique sur CPU puis le copie à l'identique sur CPU et CUDA, et compare les gradients, pertes et paramètres aux étapes fixes jusqu'à la limite d'entraînement/arrêt anticipé. Il enregistre également les flags PyTorch/CUDA disponibles. Ce notebook est encore à exécuter ; aucun résultat de ce diagnostic n'est présumé dans le présent rapport.
+
+
+## 9. Résultats du Notebook 09 — trace des gradients
+
+Archive examinée : `cpu_gpu_gradient_trace_seed0-20270101T155241Z-1-001.zip`.
+Manifeste créé le `2027-01-01T15:50:51Z`.
+Le commit d'exécution est `8e91a1ed6fa43e532c02bb7b32152dc3de52b8ed`, et le blob de `real_node.py` correspond au code audité. Les hashes de configuration et des données correspondent aux références déjà vérifiées. Le même état initial a été copié sur les deux périphériques (SHA-256 commun fourni dans le manifeste). Les deux parcours ont exécuté 600 étapes.
+
+### Indices de divergence
+
+| Étape | Gradient relative L2 | Gradient cosine | Paramètre relative L2 | Perte d'entraînement CPU/GPU |
+|---:|---:|---:|---:|---:|
+| 1 | 1.69e-7 | ~1 | 1.15e-8 | 31.029272 / 31.029272 |
+| 2 | 2.43e-7 | ~1 | 2.11e-8 | 5.6080146 / 5.6080141 |
+| 10 | 2.41e-7 | ~1 | 4.77e-8 | 2.3264959 / 2.3264954 |
+| 50 | 0.003259 | 0.999996 | 5.88e-6 | 0.436571 / 0.436714 |
+| 100 | 1.285687 | 0.198617 | 0.002808 | 0.348175 / 0.349018 |
+| 200 | 2.837589 | -0.818911 | 0.029409 | 0.251479 / 0.279831 |
+| 300 | 1.064041 | 0.115752 | 0.029787 | 0.218532 / 0.201015 |
+| 400 | 3.311281 | -0.598639 | 0.033418 | 0.196198 / 0.221067 |
+| 500 | 1.300968 | -0.807607 | 0.037664 | 0.173134 / 0.171118 |
+| 600 | 2.265439 | -0.088297 | 0.050394 | 0.177549 / 0.262389 |
+
+Les gradients sont quasi identiques jusqu'à l'étape 10. Un écart mesurable apparaît à l'étape 50 et les gradients diffèrent fortement à l'étape 100. Les pertes de validation diffèrent déjà de 0.04868 à l'étape 100. Les paramètres demeurent plus proches en cosinus (0.99873 à l'étape 600), mais leur différence relative L2 atteint 5.04%.
+
+Les valeurs du gradient et de la perte sont capturées avant l'appel à `opt.step()`, alors que les snapshots des paramètres aux mêmes index sont capturés après `opt.step()`. Les comparer directement au même index comporte donc un décalage d'une mise à jour ; cette convention devra être corrigée dans le prochain instrumenteur.
+
+### Flags de calcul observés
+
+- `torch.are_deterministic_algorithms_enabled() = false`
+- `torch.backends.cudnn.deterministic = false`
+- `torch.backends.cudnn.benchmark = false`
+- `torch.backends.cuda.matmul.allow_tf32 = false`
+- `torch.backends.cudnn.allow_tf32 = true`
+- `CUBLAS_WORKSPACE_CONFIG` non défini.
+
+Ces flags sont des observations de l'environnement. Ils ne prouvent pas à eux seuls la cause de la divergence. Le chemin MLP utilise principalement des opérations linéaires/matmul ; le flag cuDNN TF32 ne suffit donc pas à expliquer les écarts.
+
+### Lecture prudente
+
+Le même état initial élimine une différence d'initialisation des paramètres comme explication de ce test contrôlé. Les petites différences flottantes des premières opérations peuvent être amplifiées au fil des mises à jour Adam. Toutefois, le manifeste ne contient pas les normes de gradient par couche, les états Adam (`exp_avg`, `exp_avg_sq`), ni des checkpoints d'activation détaillés. Il ne permet pas de déterminer si le cosinus de gradient faible/négatif provient d'une forte différence de direction ou de gradients de norme très faible dans certaines étapes.
+
+La meilleure validation observée est `0.6616907` côté CPU à l'époque 599 et `0.6383246` côté CUDA à l'époque 571. Il s'agit des minima de validation par exécution ; la ligne de validation à l'étape 600 du tableau est la valeur de la boucle à cette étape, avant le rechargement final du meilleur état.
+
+### Mise à jour du plan
+
+La prochaine analyse doit enregistrer, à la même convention temporelle (avant/après mise à jour), par couche et pour chaque étape :
+1. sorties du réseau et perte ;
+2. normes L2 des gradients, différences max absolues, erreur relative et cosinus ;
+3. paramètres avant et après mise à jour ;
+4. `exp_avg` et `exp_avg_sq` d'Adam ;
+5. normes avant/après `clip_grad_norm_` ;
+6. versions et flags de précision/déterminisme.
+
+Il faut ensuite lancer un contrôle séparé avec les flags de déterminisme activés (dans une session Python fraîche, en définissant `CUBLAS_WORKSPACE_CONFIG` avant l'import/initialisation CUDA). Ne pas activer ces flags silencieusement dans le runner officiel et ne pas modifier les hyperparamètres ou seuils préenregistrés. Aucune correction du code scientifique n'est justifiée à partir de la seule trace actuelle.
