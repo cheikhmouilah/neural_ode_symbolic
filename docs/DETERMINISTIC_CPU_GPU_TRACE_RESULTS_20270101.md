@@ -124,3 +124,8 @@ La différence observée sur `Tanh` float32 (environ (10^{-7})) existe égalemen
 ### Conclusion encadrée
 
 Ces résultats sont une preuve opératoire (une passe) que float64 réduit fortement les différences CPU/CUDA pour le MLP et les gradients sur l'échantillon contrôlé. Ils ne justifient pas à eux seuls un changement de précision du projet officiel : le coût mémoire/temps, la stabilité de l'optimisation complète et la fidélité des métriques doivent encore être mesurés. La prochaine expérience proposée est un entraînement complet float32/float64 CPU/CUDA, avec état initial identique et protocole de perte/Adam identique, en conservant ce test comme diagnostic séparé.
+
+
+## 9. Test suivant — entraînement complet float32/float64
+
+Le Notebook 12 `notebooks/colab/12_cpu_gpu_full_training_precision.ipynb` a été ajouté. Il exécute CPU/CUDA dans les deux précisions, avec le même état initial et des checkpoints comprenant gradients, clipping, paramètres, moments Adam et validation. Pour isoler l'effet du périphérique, le scalaire de normalisation est partagé entre CPU et CUDA pour chaque dtype ; le rapport de résultats devra donc préciser que ce test ne reproduit pas exactement le calcul de normalisation local du runner officiel. Le notebook n'a pas encore été exécuté.
