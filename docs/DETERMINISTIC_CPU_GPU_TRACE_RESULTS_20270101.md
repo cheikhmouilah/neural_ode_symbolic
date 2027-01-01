@@ -82,3 +82,10 @@ C. Ajouter une analyse du clipping : enregistrer la norme globale pré-clip, le 
 D. Garder les résultats des notebooks 07–10 comme diagnostics séparés. Ne pas choisir le GPU comme périphérique officiel uniquement parce que certaines métriques obtenues y sont meilleures.
 
 Aucune modification du code scientifique officiel, de la configuration, des seuils ou de la pré-inscription n'est recommandée sur la seule base de ces résultats.
+
+
+## 7. Notebook 11 — test isolé Linear/Tanh en float32/float64
+
+Le notebook `notebooks/colab/11_cpu_gpu_linear_tanh_precision.ipynb` a été ajouté sur `chatgpt-audit`. Il réutilise le jeu préparé vérifié, le train subset seed 0 et un unique état initial de réseau construit en float32 puis converti en float64 afin de comparer les deux précisions à partir des mêmes valeurs de paramètres. Il compare : (i) Linear isolé avec mêmes entrées, poids, biais et upstream gradient ; (ii) Tanh isolé avec exactement le même tenseur préactivation CPU copié sur CUDA ; (iii) le MLP complet et sa perte/gradients sur le train. Le test s'exécute en float32 et float64 sous flags déterministes, TF32 désactivé. Les sorties sont dans `MyDrive/neural_ode_symbolic/cpu_gpu_operator_test_seed0/operator_precision_manifest.json`.
+
+Ce notebook n'a pas encore été exécuté. Aucune conclusion sur le bénéfice de float64 ou la responsabilité de Tanh ne doit être tirée avant l'analyse du manifeste.
