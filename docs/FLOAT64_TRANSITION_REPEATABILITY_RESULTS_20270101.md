@@ -71,3 +71,12 @@ The next diagnostic should separate model evaluation from optimizer update using
 This can determine whether the major divergence is already present in forward/backward at a shared late state, or emerges from optimizer state/update behavior. The notebook 13 result itself does not establish the cause.
 
 All experiments remain diagnostic only. No official code, hyperparameters, thresholds, preregistered criteria or historical results have been changed.
+
+
+## 6. Notebook 14 — distinguer forward/backward et update Adam
+
+Le notebook `notebooks/colab/14_cpu_gpu_shared_state_adam_forensics.ipynb` a été ajouté. Il reconstruit un état de référence CPU float64 jusqu'à l'étape 200, puis réévalue les mêmes poids sur CPU et CUDA aux checkpoints 160, 180, 190, 195 et 200. Il compare les activations, la perte et les gradients sur un état strictement commun.
+
+Il prend ensuite les paramètres et moments Adam CPU après l'étape 200, calcule un seul gradient de référence sur CPU, applique un clipping unique, puis copie exactement ce gradient sur CPU et CUDA pour une mise à jour Adam isolée. Trois modes sont comparés : sélection par défaut (`foreach=None`), `foreach=False` et `foreach=True` lorsque disponible. Le profiler enregistre les opérateurs foreach/Adam lorsque le profilage est accepté ; en cas d'échec du profiler, l'expérience est reconstruite depuis le même état avant une exécution sans profilage.
+
+Le notebook suit le même passage de données de float32 préparé vers float64 que le Notebook 13, et vérifie les empreintes du code, de la configuration et des données. Il est diagnostique uniquement et n'a pas encore été exécuté.
