@@ -65,7 +65,7 @@ Ces notebooks sont des diagnostics exploratoires séparés des campagnes officie
 | `14_cpu_gpu_shared_state_adam_forensics.ipynb` | Forward/backward à états tardifs identiques, puis mise à jour Adam isolée avec gradients communs et modes foreach | `cpu_gpu_shared_state_adam_seed0/` |
 | `15_cpu_gpu_synchronized_multistep.ipynb` | Rejeu synchronisé CPU-canonique : compare à chaque étape les gradients/clipping et les mises à jour locales, puis contrôle Adam avec gradient CPU commun | `cpu_gpu_synchronized_multistep_seed0/` | [Résultats](docs/CPU_GPU_SYNCHRONIZED_MULTISTEP_RESULTS_20270101.md)
 
-| `16_cpu_gpu_independent_float64.ipynb` | Deux trajectoires CPU/T4 Float64 indépendantes sans resynchronisation après l'initialisation, comparaison à chaque étape et snapshots détaillés | `cpu_gpu_independent_float64_seed0/` [Protocole](docs/CPU_GPU_INDEPENDENT_FLOAT64_PROTOCOL_20270101.md) |
+| `16_cpu_gpu_independent_float64.ipynb` | Deux trajectoires CPU/T4 Float64 indépendantes sans resynchronisation après l'initialisation, comparaison à chaque étape et snapshots détaillés | `cpu_gpu_independent_float64_seed0/` [Protocole](docs/CPU_GPU_INDEPENDENT_FLOAT64_PROTOCOL_20270101.md) · [Résultats](docs/CPU_GPU_INDEPENDENT_FLOAT64_RESULTS_20270101.md) |
 
 **Précautions d'exécution :**
 - Les notebooks 07 à 16 sont des audits et non des campagnes officielles. Les résultats ne doivent pas être substitués aux sorties du runner de production.
