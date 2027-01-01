@@ -67,7 +67,7 @@ Ces notebooks sont des diagnostics exploratoires séparés des campagnes officie
 
 | `16_cpu_gpu_independent_float64.ipynb` | Deux trajectoires CPU/T4 Float64 indépendantes sans resynchronisation après l'initialisation, comparaison à chaque étape et snapshots détaillés | `cpu_gpu_independent_float64_seed0/` [Protocole](docs/CPU_GPU_INDEPENDENT_FLOAT64_PROTOCOL_20270101.md) · [Résultats](docs/CPU_GPU_INDEPENDENT_FLOAT64_RESULTS_20270101.md) |
 
-| `17_cpu_gpu_independent_float32.ipynb` | Deux trajectoires CPU/T4 Float32 indépendantes sans resynchronisation, comparaison à chaque étape et snapshots détaillés | `cpu_gpu_independent_float32_seed0/` [Protocole](docs/CPU_GPU_INDEPENDENT_FLOAT32_PROTOCOL_20270101.md) |
+| `17_cpu_gpu_independent_float32.ipynb` | Deux trajectoires CPU/T4 Float32 indépendantes sans resynchronisation, comparaison à chaque étape et snapshots détaillés | `cpu_gpu_independent_float32_seed0/` [Protocole](docs/CPU_GPU_INDEPENDENT_FLOAT32_PROTOCOL_20270101.md) · [Résultats](docs/CPU_GPU_INDEPENDENT_FLOAT32_RESULTS_20270101.md) |
 
 **Précautions d'exécution :**
 - Les notebooks 07 à 17 sont des audits et non des campagnes officielles. Les résultats ne doivent pas être substitués aux sorties du runner de production.
