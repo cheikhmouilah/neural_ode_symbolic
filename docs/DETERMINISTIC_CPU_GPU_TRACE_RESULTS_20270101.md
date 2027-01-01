@@ -89,3 +89,38 @@ Aucune modification du code scientifique officiel, de la configuration, des seui
 Le notebook `notebooks/colab/11_cpu_gpu_linear_tanh_precision.ipynb` a été ajouté sur `chatgpt-audit`. Il réutilise le jeu préparé vérifié, le train subset seed 0 et un unique état initial de réseau construit en float32 puis converti en float64 afin de comparer les deux précisions à partir des mêmes valeurs de paramètres. Il compare : (i) Linear isolé avec mêmes entrées, poids, biais et upstream gradient ; (ii) Tanh isolé avec exactement le même tenseur préactivation CPU copié sur CUDA ; (iii) le MLP complet et sa perte/gradients sur le train. Le test s'exécute en float32 et float64 sous flags déterministes, TF32 désactivé. Les sorties sont dans `MyDrive/neural_ode_symbolic/cpu_gpu_operator_test_seed0/operator_precision_manifest.json`.
 
 Ce notebook n'a pas encore été exécuté. Aucune conclusion sur le bénéfice de float64 ou la responsabilité de Tanh ne doit être tirée avant l'analyse du manifeste.
+
+
+## 8. Résultats du Notebook 11 — Linear/Tanh isolés, float32/float64
+
+Archive : `cpu_gpu_operator_test_seed0-20270101T162257Z-1-001.zip`. Manifeste créé le `2027-01-01T16:22:11Z`.
+
+Le protocole est cohérent avec les contrôles requis : même état initial float32 CPU converti en float64 pour les deux périphériques, mêmes entrées pour les opérateurs isolés, données/configuration/code vérifiés, flags déterministes actifs, TF32 désactivé, T4 Tesla.
+
+### Résultats opérateurs isolés
+
+| Opération / mesure | float32 CPU-GPU | float64 CPU-GPU |
+|---|---:|---:|
+| Linear forward max abs | 0 | 0 |
+| Linear grad-input relative L2 | 1.663e-7 | 0 |
+| Linear grad-weight relative L2 | 1.826e-7 | 3.695e-16 |
+| Linear grad-bias relative L2 | 5.114e-8 | 9.416e-17 |
+| Tanh forward max abs | 1.192e-7 | 1.110e-16 |
+| Tanh grad-input relative L2 | 4.167e-8 | 5.015e-17 |
+
+### Résultats MLP complet, une passe avant/arrière
+
+| Mesure | float32 | float64 |
+|---|---:|---:|
+| Max erreur relative L2 des activations | 1.745e-7 | 2.004e-16 |
+| Max erreur relative L2 des gradients de paramètres | 2.130e-7 | 3.021e-16 |
+| Écart absolu de perte totale | 1.907e-6 | 7.105e-15 |
+| Écart absolu de perte vitesse | 1.907e-6 | 7.105e-15 |
+
+Les chiffres de float64 sont à l'ordre de la précision machine double pour ces opérations et entrées. L'expérience soutient fortement que les écarts opérateur CPU/CUDA du MLP sont très réduits en double précision. Elle ne prouve pas encore que l'entraînement complet de 600 époques ou la distillation complète devient stable, car le Notebook 11 ne fait pas évoluer les poids avec Adam.
+
+La différence observée sur `Tanh` float32 (environ (10^{-7})) existe également sur `Linear` backward (environ (10^{-7})). Il serait donc incorrect d'attribuer la divergence tardive à Tanh seule. Le forward Linear isolé est identique ici ; le backward et les réductions ont de faibles écarts float32.
+
+### Conclusion encadrée
+
+Ces résultats sont une preuve opératoire (une passe) que float64 réduit fortement les différences CPU/CUDA pour le MLP et les gradients sur l'échantillon contrôlé. Ils ne justifient pas à eux seuls un changement de précision du projet officiel : le coût mémoire/temps, la stabilité de l'optimisation complète et la fidélité des métriques doivent encore être mesurés. La prochaine expérience proposée est un entraînement complet float32/float64 CPU/CUDA, avec état initial identique et protocole de perte/Adam identique, en conservant ce test comme diagnostic séparé.
