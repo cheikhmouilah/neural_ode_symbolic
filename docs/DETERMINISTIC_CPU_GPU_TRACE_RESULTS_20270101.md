@@ -1,0 +1,84 @@
+# Diagnostic déterministe CPU/GPU — résultats du Notebook 10
+
+Date de l'archive : 2027-01-01 16:00:26 UTC  
+Archive : `cpu_gpu_deterministic_layertrace_seed0-20270101T160041Z-1-001.zip`
+
+## 1. Provenance et validation
+
+Le manifeste confirme :
+- branche `chatgpt-audit` ;
+- commit d'exécution `782f71de6717f0f084647ececffebbeff01890a2` ;
+- blob de `real_data/src/real_node.py` : `102856c6baa31b9883516c05adfae78834bd39b9` ;
+- configuration SHA-256 : `a606d8c808d3a02ba235dbbf491a97f457483cda80d19357b49c9fd13f592b4d` ;
+- données préparées SHA-256 : `5ca69a6d1144f370655b02a7458a7a5a8653db50a36d7b1498fbfd7eb1c45599` ;
+- seed 0, mêmes poids initiaux transférés sur CPU et CUDA ;
+- Python 3.13.18, PyTorch 2.14.1+cu130, CUDA 13.0, NVIDIA Tesla T4 ;
+- 600 étapes exécutées sur chaque périphérique.
+
+Le hash de l'état initial partagé est `f24d1dc57541d4a295a23aef5561c9742b1d0a2f8e203ef8449d3c77a196d19b`.
+
+Les flags suivants étaient actifs :
+- `torch.use_deterministic_algorithms(True)` ;
+- `torch.backends.cudnn.deterministic=True` ;
+- `torch.backends.cudnn.benchmark=False` ;
+- TF32 désactivé pour matmul CUDA et cuDNN ;
+- `CUBLAS_WORKSPACE_CONFIG=:4096:8`.
+
+## 2. Première divergence constatée
+
+Au premier checkpoint, la sortie du premier module linéaire (`net.0`) est bit à bit identique entre CPU et CUDA. La première différence enregistrée apparaît après la première opération `Tanh` (`net.1`) :
+- activation `net.0` : différence absolue maximale = 0 ;
+- activation `net.1` : différence absolue maximale = 1.1920928955078125e-7, erreur relative L2 = 7.49e-8 ;
+- gradient initial maximum en erreur relative L2 parmi les paramètres = 2.13e-7 ;
+- paramètres après la première mise à jour : erreur relative L2 maximale = 1.35e-8.
+
+Cela montre que les chemins CPU et CUDA commencent à différer à la précision flottante dans cette première passe avant/arrière, même avec les flags déterministes actifs. Le point précis observé est la sortie de `Tanh`; il ne prouve pas à lui seul que cette opération explique toute la divergence tardive.
+
+## 3. Amplification au fil des mises à jour Adam
+
+| Étape | Max erreur relative activations | Max erreur relative gradients | Min cosinus gradients parmi les paramètres | Max erreur relative paramètres après update |
+|---:|---:|---:|---:|---:|
+| 1 | 1.75e-7 | 2.13e-7 | ~1.000000 | 1.35e-8 |
+| 10 | 5.88e-7 | 3.15e-7 | ~1.000000 | 5.86e-8 |
+| 25 | 1.15e-6 | 2.41e-6 | ~1.000000 | 9.69e-8 |
+| 50 | 9.15e-4 | 3.84e-3 | 0.999996 | 1.33e-5 |
+| 75 | 2.99e-2 | 7.44e-2 | 0.997492 | 8.27e-4 |
+| 100 | 2.76e-1 | 1.31 | 0.170978 | 9.99e-3 |
+| 150 | 3.58e-1 | 1.65 | -0.871779 | 7.06e-2 |
+| 200 | 3.80e-1 | 3.26 | -0.901245 | 1.20e-1 |
+| 400 | 3.45e-1 | 4.92 | -0.858362 | 1.01e-1 |
+| 600 | 4.34e-1 | 2.80 | -0.225060 | 1.88e-1 |
+
+Les erreurs sont des maxima parmi les modules ou tenseurs indiqués, et les cosinus sont les minima par paramètre. Elles ne décrivent donc pas un seul tenseur agrégé. Les poids peuvent rester globalement proches en cosinus tandis que certaines différences de gradient et d'état Adam deviennent grandes.
+
+L'écart de perte d'entraînement CPU/CUDA est nul à l'étape 1, de `1.436e-4` à l'étape 50, `8.434e-4` à l'étape 100 et `8.484e-2` à l'étape 600. À l'étape 100, l'écart de validation post-update atteint `4.868e-2`.
+
+Les états `exp_avg` d'Adam divergent également : erreur relative maximale par paramètre `4.51e-3` à l'étape 50, `9.33e-1` à l'étape 100, et `1.55e1` à l'étape 600. Une erreur relative très grande peut en partie refléter une norme de référence faible ; il faut donc toujours la lire avec les normes et cosinus associés.
+
+## 4. Interprétation
+
+1. La différence d'initialisation est exclue pour ce test : les mêmes tenseurs initiaux ont été copiés.
+2. Les flags déterministes activés n'ont pas produit une égalité bit à bit entre CPU et CUDA.
+3. La première différence observée est très faible et apparaît à la sortie de la première activation Tanh, après une sortie linéaire initiale identique.
+4. Cette différence croît au fil des mises à jour ; l'état de premier moment Adam et certains gradients divergent fortement après environ 75–150 étapes.
+5. Les flags déterministes visent principalement à éviter des choix d'algorithmes non déterministes dans un environnement donné. Ils ne garantissent pas l'identité numérique inter-périphériques CPU/GPU.
+6. Ce diagnostic ne prouve pas encore qu'Adam seul est la cause. Les différences de forward/backward, d'accumulation flottante, clipping des gradients et évolution des états d'optimiseur peuvent interagir.
+
+## 5. Limites de ce test
+
+- Une exécution CPU et une exécution CUDA seulement sous ces flags ; la répétabilité intra-périphérique sous flags activés n'a pas été testée ici.
+- Le notebook est un instrumenteur exploratoire du même réseau et de la même fonction de perte ; il exécute 600 étapes fixes et ne reproduit pas le mécanisme d'arrêt anticipé/rechargement du meilleur état du runner officiel.
+- Les valeurs d'activation, gradient, paramètres et états Adam doivent être interprétées en tenant compte de leurs instants de capture : les activations et gradients sont enregistrés avant le clip/update, paramètres et états Adam après l'update.
+- Ce résultat ne justifie aucune modification des hyperparamètres, des seuils préenregistrés ou de l'article.
+
+## 6. Prochain test recommandé
+
+A. Refaire deux exécutions sur CPU et deux sur GPU avec les flags déterministes activés, dans des processus frais, pour vérifier la répétabilité intra-périphérique dans ce mode.
+
+B. Faire un test opérateur isolé sur des entrées et poids identiques : `Linear`, `Tanh`, `Linear`, backward, puis comparaison des gradients. Un test float64 exploratoire pourra déterminer si l'écart initial vient principalement de la précision float32 ou de l'implémentation des opérations.
+
+C. Ajouter une analyse du clipping : enregistrer la norme globale pré-clip, le facteur d'échelle effectivement appliqué et les gradients post-clip, ainsi que les moments Adam.
+
+D. Garder les résultats des notebooks 07–10 comme diagnostics séparés. Ne pas choisir le GPU comme périphérique officiel uniquement parce que certaines métriques obtenues y sont meilleures.
+
+Aucune modification du code scientifique officiel, de la configuration, des seuils ou de la pré-inscription n'est recommandée sur la seule base de ces résultats.
