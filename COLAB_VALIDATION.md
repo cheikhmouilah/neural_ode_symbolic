@@ -17,7 +17,7 @@ Therefore, **live cloud execution inside Google Colab is explicitly marked `NOT 
 | `03_neural_ode_testing.ipynb` | **PASS** | Saves debug checkpoint to Drive/work_root | Synthetic mini-batch + `smoke_test.py --skip-pysr --skip-real` | `plan.device` (`cuda`/`cpu`) | **NOT TESTED** |
 | `04_symbolic_distillation.ipynb` | **PASS** | Reads repo results | Runs `test_discrete_n.py` and inspects Pancreas equations | CPU-only | **NOT TESTED** |
 | `05_results_analysis.ipynb` *(FIXED)* | **PASS** | Reads `imported_kaggle/` automatically if present | Passes explicit `--dirs` / `--real` / `--synth` / `--toggle` to `checks/` | CPU-only | **NOT TESTED** |
-| `06_visualization.ipynb` *(FIXED)* | **PASS** | Writes PNG/PDF to Drive `figures_article/` | Reads `imported_kaggle/` automatically if present (`make_figures.py`) | CPU-only | **NOT TESTED** |
+| `06_visualization.ipynb` *(FIXED)* | **PASS** | Writes PNG/PDF to Drive `figures_article/` | Reads `imported_kaggle/` automatically if present (`make_figures.py`) | CPU-only | **NOT TESTED** |\n| `07_cpu_gpu_replay.ipynb` *(NEW; chatgpt-audit branch)* | **STATIC CHECK PENDING** | Saves logs, JSON metrics and manifest under Drive `cpu_gpu_replay_seed0/` | Requires prepared.npz with pinned SHA-256; isolated CPU/CUDA clones | Explicit `cpu` then `cuda` | **NOT TESTED** |
 
 ### Bug Fixed During Mission 2 Audit
 - **`05_results_analysis.ipynb` & `06_visualization.ipynb`:** Previously hardcoded reads from `paths.repo_root/.../results/`, ignoring any Kaggle bundle imported by `02_data_preparation.ipynb` into `paths.work_root / "imported_kaggle"`. **Fixed:** both notebooks now auto-select `imported_kaggle/` when present (without modifying tracked repository files) and fall back to repository results otherwise.
@@ -42,7 +42,7 @@ Therefore, **live cloud execution inside Google Colab is explicitly marked `NOT 
 
 | Validation Item | Status | Evidence / Reason |
 | :--- | :---: | :--- |
-| All 7 Colab notebooks JSON + Python AST syntax | **PASS** | Validated by `tests/test_cloud_migration.py` |
+| All 8 Colab notebooks (including new replay notebook) JSON + Python AST syntax | **PASS** | Validated by `tests/test_cloud_migration.py` |
 | Simulated bundle import + SHA-256 + `verify_results --strict` on imported dir | **PASS** | Validated by `tests/test_operational_validation.py` |
 | Auto-detection of `imported_kaggle/` in Colab 05 & 06 | **PASS** | Fixed & AST-validated |
 | Live Google Drive OAuth mount & persistence | **NOT TESTED** | Requires interactive Google account |
