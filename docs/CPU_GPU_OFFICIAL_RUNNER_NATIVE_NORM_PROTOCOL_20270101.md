@@ -19,7 +19,7 @@ Le notebook doit interrompre l'exécution si les empreintes suivantes ne corresp
 |---|---|
 | Branche | `chatgpt-audit` |
 | Commit ayant ajouté le notebook | `3d26b6484e33fb20f846316985d5a6835fec3caf` |
-| Blob du Notebook 18 | `d086837a5991b687b1f6e0fd8da8c77e41341bb1` |
+| Blob du Notebook 18 | `67ec4efce56aaa14fcf29a7fc38a1bc4f4ad5f8d` |
 | Blob `real_data/src/real_node.py` | `102856c6baa31b9883516c05adfae78834bd39b9` |
 | Blob `real_data/scripts/run_real_impl.py` | `81d52e03afcc98fc56b4e0d745ca17a4c5c52497` |
 | SHA-256 de `real_pancreas.json` | `a606d8c808d3a02ba235dbbf491a97f457483cda80d19357b49c9fd13f592b4d` |
@@ -67,7 +67,7 @@ Les tenseurs `wt` et `vt` sont créés sur le périphérique sélectionné ; le 
 
 ## 5. Instrumentation non mathématique
 
-Le notebook ajoute uniquement des observateurs temporaires :
+Le notebook installe `torchdiffeq` uniquement si le module manque (sans dépendances supplémentaires, donc sans remplacer PyTorch), car `real_node.py` l'importe au chargement même si l'intégration n'est pas utilisée dans ce test. Il exige aussi un runtime Colab fraîchement redémarré : si les algorithmes déterministes ou `CUBLAS_WORKSPACE_CONFIG` d'un diagnostic précédent sont encore actifs, il s'arrête au lieu de les conserver silencieusement.\n\nLe notebook ajoute uniquement des observateurs temporaires :
 
 1. Une sous-classe sans changement d'architecture de `VF` copie l'état initial pour vérifier son égalité CPU/CUDA.
 2. Un wrapper appelle la fonction originale `clip_grad_norm_` puis enregistre sa valeur pré-clipping.
