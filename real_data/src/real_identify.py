@@ -35,20 +35,40 @@ def predict_eq(model, Z):
 def predict_all(models, Z): return np.stack([predict_eq(m, Z) for m in models], 1)
 
 
-def _fit_nnls(Phi, Z, y, i, sel, meta):
+def _fit_nnls(Phi, Z, y, i, sel, meta, weights=None):
     A = np.column_stack([Phi[:, sel], -Z[:, i]]) if sel else (-Z[:, i])[:, None]
-    coef, _ = nnls(A, y, maxiter=2000)
+    if weights is None:
+        A_fit, y_fit = A, y
+        sw = None
+    else:
+        sw = np.sqrt(np.clip(np.asarray(weights, dtype=float), 0.0, None))
+        A_fit, y_fit = A * sw[:, None], y * sw
+    coef, _ = nnls(A_fit, y_fit, maxiter=2000)
     terms = []
     for c, idx in zip(coef[:-1], sel):
         t = dict(meta[idx]); t['a'] = float(c); terms.append(t)
-    return dict(i=i, terms=terms, g=float(coef[-1])), float(np.sum((y - A @ coef) ** 2))
+    residual = y - A @ coef
+    rss = float(np.sum(residual ** 2) if sw is None else np.sum((residual * sw) ** 2))
+    return dict(i=i, terms=terms, g=float(coef[-1])), rss
 
 
-def refine(Z, y, model, lib, rng):
+def _weighted_mse(pred, target, weights=None):
+    err2 = (np.asarray(pred) - np.asarray(target)) ** 2
+    if weights is None:
+        return float(np.mean(err2))
+    w = np.clip(np.asarray(weights, dtype=float), 0.0, None)
+    return float(np.sum(w * err2) / max(float(np.sum(w)), 1e-12))
+
+
+def refine(Z, y, model, lib, rng, weights=None):
     """Raffinement borne multi-departs (trf). 
     Prend en charge le mode continu standard et le mode biophysique discret (n in {1, 2, 4})
     qui elimine la colinearite non identifiable entre K et n."""
     i = model['i']; Kb, nb = lib['K_bounds'], lib['n_bounds']; amax = 10 * (np.abs(y).max() + 1e-9)
+    sw = None if weights is None else np.sqrt(np.clip(np.asarray(weights, dtype=float), 0.0, None))
+    def residual_weighted(pred):
+        residual = pred - y
+        return residual if sw is None else residual * sw
     discrete_n_set = lib.get('discrete_n_set', (1.0, 2.0, 4.0)) if lib.get('discrete_n') else None
 
     # Mode 1 : Discretisation biophysique n in {1, 2, 4} (cooperativite monomere / dimere / tetramere)
@@ -84,7 +104,7 @@ def refine(Z, y, model, lib, rng):
 
             for p_start in starts:
                 p_start = np.clip(p_start, np.array(lo) + 1e-9, np.array(hi) - 1e-9)
-                r = least_squares(lambda q: predict_eq(unpack_disc(q, n_tuple), Z) - y, p_start,
+                r = least_squares(lambda q: residual_weighted(predict_eq(unpack_disc(q, n_tuple), Z)), p_start,
                                   bounds=(lo, hi), method='trf', x_scale='jac', max_nfev=150)
                 cost = 2 * r.cost
                 if cost < best_overall[0]: best_overall = (cost, r.x, n_tuple)
@@ -116,7 +136,7 @@ def refine(Z, y, model, lib, rng):
     res = []
     for p in starts:
         p = np.clip(p, np.array(lo) + 1e-9, np.array(hi) - 1e-9)
-        r = least_squares(lambda q: predict_eq(unpack(q), Z) - y, p, bounds=(lo, hi), method='trf', x_scale='jac', max_nfev=200)
+        r = least_squares(lambda q: residual_weighted(predict_eq(unpack(q), Z)), p, bounds=(lo, hi), method='trf', x_scale='jac', max_nfev=200)
         res.append((2 * r.cost, r.x))
     res.sort(key=lambda a: a[0]); best = res[0]
     near = [x for c, x in res if c <= 1.05 * best[0]]
@@ -130,23 +150,24 @@ def refine(Z, y, model, lib, rng):
     return unpack(best[1]), float(best[0]), dict(costs=[float(c) for c, _ in res], spread=spread)
 
 
-def select_structure(Ztr, ytr, Zva, yva, i, lib, rng, cand=None):
-    """Selection avant jusqu'a k_max termes ; a chaque k : constantes raffinees ; front de Pareto (Omega, erreur de validation)."""
+def select_structure(Ztr, ytr, Zva, yva, i, lib, rng, cand=None, weights_train=None, weights_val=None):
+    """Greedy NNLS candidate screening; TRF refines the selected support before validation/Pareto scoring.
+    Optional sample weights are used in NNLS, TRF and validation scoring; None preserves the original path."""
     meta, Phi = cand if cand is not None else build_candidates(Ztr, lib['K_grid'], lib['n_grid'])
     sel = []; pareto = []
-    m0, _ = _fit_nnls(Phi, Ztr, ytr, i, [], meta)
-    pareto.append(dict(k=0, omega=n_params([]), mse_val=float(np.mean((predict_eq(m0, Zva) - yva) ** 2)), model=m0, refine=None))
+    m0, _ = _fit_nnls(Phi, Ztr, ytr, i, [], meta, weights=weights_train)
+    pareto.append(dict(k=0, omega=n_params([]), mse_val=_weighted_mse(predict_eq(m0, Zva), yva, weights_val), model=m0, refine=None))
     for k in range(1, lib['k_max'] + 1):
         best = (np.inf, None)
         used = {(meta[s].get('j'), meta[s].get('typ')) if meta[s]['kind'] == 'hill' else ('const',) for s in sel}
         for c in range(len(meta)):
             key = (meta[c].get('j'), meta[c].get('typ')) if meta[c]['kind'] == 'hill' else ('const',)
             if key in used: continue
-            m, rss = _fit_nnls(Phi, Ztr, ytr, i, sel + [c], meta)
+            m, rss = _fit_nnls(Phi, Ztr, ytr, i, sel + [c], meta, weights=weights_train)
             if rss < best[0]: best = (rss, c, m)
         if best[1] is None: break
-        sel.append(best[1]); mref, rss, info = refine(Ztr, ytr, best[2], lib, rng)
-        pareto.append(dict(k=k, omega=n_params(mref['terms']), mse_val=float(np.mean((predict_eq(mref, Zva) - yva) ** 2)), model=mref, refine=info))
+        sel.append(best[1]); mref, rss, info = refine(Ztr, ytr, best[2], lib, rng, weights=weights_train)
+        pareto.append(dict(k=k, omega=n_params(mref['terms']), mse_val=_weighted_mse(predict_eq(mref, Zva), yva, weights_val), model=mref, refine=info))
     mn = min(p['mse_val'] for p in pareto)
     chosen = min([p for p in pareto if p['mse_val'] <= (1 + lib['selection_tolerance']) * mn], key=lambda p: (p['omega'], p['mse_val']))
     return chosen, pareto
