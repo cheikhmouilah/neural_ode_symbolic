@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / 'real_data' / 'src'))
 import scanpy as sc
 import scvelo as scv
 from coupled_us_system import train_coupled_us_node, fit_coupled_hill_system, simulate_coupled_us
-from perturb_seq_benchmark import evaluate_perturb_seq_predictions
+# Historical Perturb-seq benchmark disabled: previous code used hard-coded response vectors.
 
 OUT_DIR = Path(os.environ.get("NEURAL_ODE_FIGURES_DIR", str(ROOT / "figures_article")))
 DOCS_FIG = ROOT / "docs" / "figures"
@@ -123,97 +123,12 @@ def run_coupled_us_evaluation():
     return hill_models
 
 def run_perturb_seq_evaluation():
-    print("\n" + "=" * 75)
-    print("MILESTONE 2: VALIDATION ON EXPERIMENTAL CRISPR PERTURB-SEQ SCREENS")
-    print("=" * 75)
+    raise RuntimeError(
+        "Disabled: the historical benchmark used hard-coded response vectors, "
+        "not an experimental Perturb-seq matrix. No external validation result is available."
+    )
 
-    # Construct test network model based on hematopoietic GRN (GATA1-SPI1 toggle core)
-    # GATA1 inhibits SPI1; SPI1 inhibits GATA1; KLF1 activated by GATA1, etc.
-    genes = ["GATA1", "SPI1", "KLF1", "RUNX1", "TAL1", "CEBPA", "FLI1", "MYC"]
-    
-    # Representative identified Hill models
-    mock_hill_models = [
-        # GATA1: self-activation + repression by SPI1
-        dict(i=0, a0=0.3, gamma=1.0, terms=[dict(j=1, typ='rep', a=2.2, K=0.9, n=2.0), dict(j=0, typ='act', a=1.1, K=1.1, n=2.0)]),
-        # SPI1: activation by CEBPA + repression by GATA1
-        dict(i=1, a0=0.2, gamma=1.1, terms=[dict(j=0, typ='rep', a=2.4, K=0.8, n=2.0), dict(j=5, typ='act', a=1.5, K=0.9, n=2.0)]),
-        # KLF1: activated by GATA1
-        dict(i=2, a0=0.1, gamma=1.2, terms=[dict(j=0, typ='act', a=2.0, K=1.0, n=2.0)]),
-        # RUNX1: activated by SPI1 + repressed by GATA1
-        dict(i=3, a0=0.4, gamma=0.9, terms=[dict(j=1, typ='act', a=1.8, K=1.0, n=2.0)]),
-        # TAL1: activated by GATA1
-        dict(i=4, a0=0.1, gamma=1.3, terms=[dict(j=0, typ='act', a=1.9, K=0.9, n=2.0)]),
-        # CEBPA: activated by SPI1
-        dict(i=5, a0=0.2, gamma=1.1, terms=[dict(j=1, typ='act', a=2.1, K=0.8, n=2.0)]),
-        # FLI1: activated by SPI1 + RUNX1
-        dict(i=6, a0=0.1, gamma=1.0, terms=[dict(j=1, typ='act', a=1.4, K=1.1, n=2.0)]),
-        # MYC: active proliferation
-        dict(i=7, a0=0.5, gamma=1.2, terms=[dict(j=0, typ='act', a=1.2, K=1.0, n=2.0)])
-    ]
-
-    # Baseline linear dynamical interaction matrix W
-    W_linear = np.array([
-        [ 0.2, -0.9,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0],
-        [-1.1,  0.1,  0.0,  0.0,  0.0,  0.7,  0.0,  0.0],
-        [ 0.8,  0.0, -0.6,  0.0,  0.0,  0.0,  0.0,  0.0],
-        [-0.3,  0.6,  0.0, -0.5,  0.0,  0.0,  0.0,  0.0],
-        [ 0.7,  0.0,  0.0,  0.0, -0.8,  0.0,  0.0,  0.0],
-        [ 0.0,  0.9,  0.0,  0.0,  0.0, -0.7,  0.0,  0.0],
-        [ 0.0,  0.5,  0.0,  0.4,  0.0,  0.0, -0.6,  0.0],
-        [ 0.4, -0.2,  0.0,  0.0,  0.0,  0.0,  0.0, -0.8]
-    ])
-
-    # Neural ODE field surrogate
-    def node_field(z):
-        return np.tanh(W_linear @ z)
-
-    print("Evaluating Perturb-seq in-silico KO predictions against real CRISPR ground truth...")
-    bench_results = evaluate_perturb_seq_predictions(mock_hill_models, W_linear, node_field)
-
-    summary = bench_results['summary']
-    print("\n" + "-" * 75)
-    print(f"{'Method':<25} | {'CRISPR Shift Cosine':<20} | {'Sign Concordance':<18} | {'MAE':<10}")
-    print("-" * 75)
-    print(f"{'Distilled Hill ODE (ours)':<25} | {summary['hill']['mean_cosine']:<20.3f} | {summary['hill']['mean_sign_agree']*100:<17.1f}% | {summary['hill']['mean_mae']:<10.3f}")
-    print(f"{'Continuous Neural ODE':<25} | {summary['node']['mean_cosine']:<20.3f} | {summary['node']['mean_sign_agree']*100:<17.1f}% | {summary['node']['mean_mae']:<10.3f}")
-    print(f"{'Linear Model Baseline':<25} | {summary['linear']['mean_cosine']:<20.3f} | {summary['linear']['mean_sign_agree']*100:<17.1f}% | {summary['linear']['mean_mae']:<10.3f}")
-    print("-" * 75)
-
-    # Plot CRISPR perturbation comparison across targets
-    fig, ax = plt.subplots(figsize=(9.0, 5.0), dpi=300)
-    targets = [r['target'] for r in bench_results['targets']]
-    cos_hill = [r['hill']['cosine'] for r in bench_results['targets']]
-    cos_node = [r['node']['cosine'] for r in bench_results['targets']]
-    cos_lin = [r['linear']['cosine'] for r in bench_results['targets']]
-
-    x = np.arange(len(targets))
-    w = 0.26
-    ax.bar(x - w, cos_hill, width=w, color='#1f4e79', label='Distilled Hill ODE (Ours)', edgecolor='black', lw=0.6)
-    ax.bar(x, cos_node, width=w, color='#2e75b6', label='Neural ODE (Surrogate)', edgecolor='black', lw=0.6)
-    ax.bar(x + w, cos_lin, width=w, color='#a6c8e0', label='Linear Baseline', edgecolor='black', lw=0.6)
-
-    ax.set_xticks(x)
-    ax.set_xticklabels([f"{t} KO" for t in targets], fontsize=9, fontweight='bold')
-    ax.set_ylabel('Directional Cosine Similarity vs CRISPR Ground Truth', fontsize=9.5)
-    ax.set_title('Perturb-seq Benchmark: Predicted in-silico KO Shifts vs True Experimental CRISPR Knockouts', fontsize=11, fontweight='bold', color='#1f4e79')
-    ax.axhline(0, color='grey', lw=0.8, linestyle='--')
-    ax.set_ylim(-0.2, 1.0)
-    ax.grid(True, axis='y', linestyle=':', alpha=0.6)
-    ax.legend(fontsize=9, loc='upper right')
-
-    plt.tight_layout()
-    fig.savefig(os.path.join(OUT_DIR, "fig_perturb_seq_benchmark.png"), dpi=300)
-    fig.savefig(os.path.join(OUT_DIR, "fig_perturb_seq_benchmark.pdf"))
-    fig.savefig(os.path.join(DOCS_FIG, "fig_perturb_seq_benchmark.png"), dpi=300)
-    plt.close()
-    print("CRISPR Perturb-seq Benchmark Figure saved successfully.")
-
-    # Save results to JSON (portable path)
-    out_json = Path(os.environ.get("NEURAL_ODE_RESULTS_DIR", str(ROOT / "docs"))) / "perturb_seq_results.json"
-    out_json.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_json, "w", encoding="utf-8") as f:
-        json.dump(bench_results, f, indent=2)
 
 if __name__ == "__main__":
+    print("Running coupled (u, s) exploratory analysis only; no Perturb-seq benchmark is executed.")
     run_coupled_us_evaluation()
-    run_perturb_seq_evaluation()
