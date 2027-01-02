@@ -161,7 +161,9 @@ def main():
         if output.exists() and not args.force:
             print(f"[skip] {output}"); continue
         result = run_one(seed, cfg, P, cfg_sha, args.device, args.small_hidden)
-        output.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        tmp = output.with_suffix(output.suffix + ".tmp")
+        tmp.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        tmp.replace(output)
         print(f"[saved] {output} | NODE64={result['metrics']['neural_ode_hidden64']['test_cosine']:.3f} "
               f"direct-Hill={result['metrics']['direct_hill_unweighted']['test_cosine']:.3f}", flush=True)
 
