@@ -2,7 +2,7 @@
 
 **Branch:** `review2-remediation`  
 **Base:** `chatgpt-audit`  
-**Status:** documentary P0 corrections committed; matched experiment prepared but not executed.
+**Status:** documentary P0 corrections committed; matched runner and five-seed summarizer added; synthetic orchestration smoke test passed; real-data campaign not yet executed.
 
 ## Completed in this branch
 
@@ -17,7 +17,7 @@
 
 ## Experiments still required
 
-The matched comparison is a **post-hoc audit experiment**, not part of the original internal protocol. It has not been executed in this branch because `real_data/results/real/prepared.npz` is a local prepared-data artifact and is not available in this repository checkout. Do not report new comparison values until all five seeds complete and the result JSONs have been checked.
+The matched comparison is a **post-hoc audit experiment**, not part of the original internal protocol. A synthetic orchestration smoke test (stubbed neural/symbolic backends) verifies that the seven methods share the same fit/validation/test index sets and that result fields are emitted; this is not a numerical validation of the scientific implementation. The actual campaign has not been executed in this branch because `real_data/results/real/prepared.npz` is a local prepared-data artifact and is not present in the repository checkout. A Colab-specific workflow is documented in `docs/FAIR_DIRECT_HILL_VS_NODE_COLAB.md`; the result auditor is `real_data/scripts/summarize_fair_direct_vs_node.py`. Do not report new comparison values until all five seeds complete and the result JSONs have been checked.
 
 From the repository root, after preparing the real pancreas data:
 
