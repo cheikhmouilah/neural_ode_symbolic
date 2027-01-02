@@ -1,7 +1,10 @@
 """
-Executes and evaluates the two advanced scientific milestones:
-1. Coupled (u, s) transcription-splicing dynamical system on real scRNA-seq data
-2. Validation against experimental CRISPR Perturb-seq single-cell knockouts
+Exploratory coupled (u, s) analysis on real scRNA-seq data.
+
+This velocity-only implementation does not independently identify the
+transcription function. It is retained as an exploratory limitation study.
+The historical Perturb-seq benchmark was retired because it embedded
+response vectors instead of loading experimental measurements.
 """
 import os
 import sys
@@ -24,7 +27,7 @@ DOCS_FIG.mkdir(parents=True, exist_ok=True)
 
 def run_coupled_us_evaluation():
     print("=" * 75)
-    print("MILESTONE 1: COUPLED (u, s) TRANSCRIPTION-SPLICING DYNAMICAL SYSTEM")
+    print("EXPLORATORY ANALYSIS: COUPLED (u, s) MODEL — NOT BIOLOGICAL VALIDATION")
     print("=" * 75)
     
     # 1. Load real Pancreas scRNA-seq data (portable path resolution)
@@ -59,15 +62,15 @@ def run_coupled_us_evaluation():
     model, info = train_coupled_us_node(U_norm, S_norm, Vel_norm, cfg=dict(hidden=64), epochs=250)
     beta = info['beta']
     gamma = info['gamma']
-    print(f"Estimated biological splicing rates beta: {[round(float(b), 3) for b in beta]}")
-    print(f"Estimated biological degradation rates gamma: {[round(float(g), 3) for g in gamma]}")
+    print(f"Estimated effective beta parameters (not independently calibrated): {[round(float(b), 3) for b in beta]}")
+    print(f"Estimated effective gamma parameters (not independently calibrated): {[round(float(g), 3) for g in gamma]}")
 
     # Fit explicit Hill transcription laws alpha_i(s)
     hill_models = fit_coupled_hill_system(U_norm, S_norm, genes, beta, gamma)
-    print("\nIdentified Coupled (u, s) Governing Equations:")
+    print("\nExploratory quasi-steady proxy equations (not validated regulatory laws):")
     for m in hill_models:
         print(f"  du_{m['gene']}/dt = {m['a']:.2f} * H_{m['typ']}(s_{m['regulator']}; K={m['K']}, n={m['n']}) + {m['a0']:.2f} - {m['beta']:.2f} * u_{m['gene']}")
-        print(f"  ds_{m['gene']}/dt = {m['beta']:.2f} * u_{m['gene']} - {m['gamma']:.2f} * s_{m['gene']}  (R2 transcription: {m['r2']:.3f})")
+        print(f"  ds_{m['gene']}/dt = {m['beta']:.2f} * u_{m['gene']} - {m['gamma']:.2f} * s_{m['gene']}  (in-sample proxy R2: {m['r2']:.3f})")
 
     # Simulate trajectory rollout in coupled (u, s) phase space
     u0 = U_norm.mean(0)
