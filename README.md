@@ -4,10 +4,10 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Verification](https://img.shields.io/badge/JSON%20Audit-183%2F183%20OK-brightgreen.svg)](checks/verify_results.py)
 [![Consistency](https://img.shields.io/badge/Physical%20Checks-15%2F15%20PASS-brightgreen.svg)](checks/consistency.py)
-[![Pre-registration](https://img.shields.io/badge/Pre--registration-Git%20Sealed-success.svg)](PREREGISTRATION.json)
-[![Manuscript](https://img.shields.io/badge/IEEE%20Format-8%20Pages%20Ready-blue.svg)](docs/Article_IEEE_8pages_corrige.docx)
+[![Protocol](https://img.shields.io/badge/Protocol-Internally%20Versioned-orange.svg)](docs/PREREGISTRATION_CHRONOLOGY_AUDIT.md)
+[![Manuscript](https://img.shields.io/badge/Manuscript-Revision%20In%20Progress-lightgrey.svg)](docs/ARTICLE_FINAL_IEEE_8PAGES.md)
 
-An end-to-end, cryptographically reproducible machine learning and dynamical systems framework that learns continuous-time regulatory velocity fields from single-cell RNA sequencing (scRNA-seq) snapshots and distills explicit, biophysically interpretable Hill kinetics with stoichiometric exponent priors.
+Research code for evaluating a two-stage workflow that fits an autonomous neural vector field to scRNA-seq velocity estimates and distills that field into additive Hill-type equations. The repository contains both positive and negative results; the current evidence does not establish causal regulatory mechanisms or a general advantage of the Neural ODE stage.
 
 ---
 
@@ -37,84 +37,70 @@ However, existing approaches face three critical challenges:
 2. **Parameter sloppiness and non-identifiability:** Fitting unconstrained Hill functions with continuous exponents $n \in [1, 6]$ produces extreme collinearity between activation thresholds $K$ and cooperativity exponents $n$, leading to synthetic parameter errors as high as $44.1\%$.
 3. **Transcriptional lag and pre-steady-state divergence:** Standard velocity formulations assume uncoupled steady-state equilibria. During rapid lineage branching (e.g., the *Ins2* locus in endocrine progenitors), this assumption breaks down and predicted trajectories diverge from true nullclines.
 
-This framework resolves these challenges by coupling continuous Neural ODE fields with support-constrained symbolic distillation under discrete stoichiometric binding priors ($n \in \{1, 2, 4\}$), an explicit coupled $(u, s)$ velocity formulation, and strict pre-registered validation on both synthetic and real single-cell tissues.
+The repository evaluates a Neural ODE followed by support-constrained Hill distillation. The main real-data configuration uses continuous Hill-exponent refinement over $n \in [1,6]$; discrete $n \in \{1,2,4\}$ is explored in a separate synthetic stress test. The coupled $(u,s)$ analysis is not retained as evidence for a biological transcription mechanism. The repository's preregistration ledger is internally versioned and is not an independently time-stamped public registration.
 
 ---
 
 ## 2. Methodology & Architecture
 
-The pipeline operates in four sequential tiers:
+The workflow has four stages:
 
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│                        TIER 1: DATA PREPARATION                        │
-│  scRNA-seq Splice Moments  ──►  kNN Smoothing  ──►  Voronoi 60/20/20   │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                    TIER 2: NEURAL ODE FIELD LEARNING                   │
-│  Loss = Weighted Cosine + Amplitude Error + L2 Regularization          │
-│  Continuous Field: dz/dt = f_θ(z) parameterized by MLP with Tanh       │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│               TIER 3: SUPPORT-CONSTRAINED HILL DISTILLATION            │
-│  • Manifold Sampling: Progenitor rollouts with kNN support filter      │
-│  • Stoichiometric Prior: Discrete Hill Exponent n ∈ {1, 2, 4}          │
-│  • Forward Greedy Selection: Up to 3 regulatory terms per gene         │
-│  • Non-linear Refinement: Multi-start bounded TRF least squares        │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│              TIER 4: BIOPHYSICAL ANALYSIS & BENCHMARKING               │
-│  • Coupled (u, s) ODE: du/dt = α(s) - βu,  ds/dt = βu - γs             │
-│  • Grönwall Trajectory Error Bound (Proposition 1, 70/70 holds)        │
-│  • Out-of-sample CRISPR Perturb-seq Benchmark (8-TF Hematopoietic)     │
-└────────────────────────────────────────────────────────────────────────┘
+TIER 1 — AnnData checks, moment preparation, scaling and Voronoi-block split
+   ↓
+TIER 2 — Autonomous MLP fitted to confidence-weighted scVelo velocity targets
+   ↓
+TIER 3 — Support-sampled Hill library; greedy NNLS screening and bounded TRF refinement
+   ↓
+TIER 4 — Symbolic-model equilibria, local stability and boundedness diagnostics
 ```
+
+The real-pancreas fit uses continuous exponent refinement ($n\in[1,6]$). Discrete exponents $n\in\{1,2,4\}$ are used only in separate synthetic stress tests and in the exploratory coupled-model script. For the main real-data Neural ODE, the objective is confidence-weighted squared velocity matching plus a magnitude penalty; the real-data solver's adaptive ODE integration is used for subsequent rollouts, not as a trajectory-supervision loss.
 
 ### Mathematical Formulation
-The distilled dynamics for each target gene $i$ follow explicit Hill kinetics:
-$$\frac{dz_i}{dt} = \sum_{k} a_k H_k(\mathbf{z}) + a_0 - \gamma_i z_i$$
-subject to $a_k \ge 0, a_0 \ge 0, \gamma_i \ge 0$, where:
-$$H_k(\mathbf{z}) = \frac{z_j^n}{K^n + z_j^n} \quad (\text{activation}) \qquad \text{or} \qquad H_k(\mathbf{z}) = \frac{K^n}{K^n + z_j^n} \quad (\text{repression})$$
-with cooperativity restricted to monomeric ($n=1$), dimeric ($n=2$), and tetrameric ($n=4$) binding stoichiometry.
+For target gene $i$, the additive Hill representation is
+$$\frac{dz_i}{dt}=a_{i0}+\sum_k a_{ik}H^{\sigma_k}(z_{j_k};K_k,n_k)-\gamma_i z_i,$$
+with non-negative production coefficients and degradation rate. These are effective state-space equations fitted to velocity-derived targets, not validated causal mechanisms.
 
 ---
 
 ## 3. Key Empirical Results & Transparent Reporting
 
-In accordance with strict scientific pre-registration principles, all target thresholds were registered prior to experimental execution (`PREREGISTRATION.json`). **8 of 29 thresholds were not met and are reported openly without cherry-picking.**
+The JSON ledger is an **internally versioned project record**, not an externally timestamped preregistration. Its declared freeze field is 2026-11-11 20:24:05 UTC, but the first Git commit adding the ledger is dated 2026-11-22 08:02:25 UTC. The 60% dropout results were committed before the second amendment that records that variant. See [the chronology audit](docs/PREREGISTRATION_CHRONOLOGY_AUDIT.md).
 
-### Master Results Summary
+### Selected real-data results
 
-| Dataset / Benchmark | Metric | Experimental Result | Pre-registered Target | Verdict |
-| :--- | :--- | :--- | :--- | :--- |
-| **Pancreas E15.5** | Neural ODE test cosine (uncentered) | $0.520 \pm 0.030$ | $\ge 0.50$ | **Met** (Linear baseline: 0.588; 0/5 seeds beat linear) |
-| **Pancreas E15.5** | Centered cosine (validation-selected $\lambda$) | $0.607 \pm 0.020$ | exploratory | Linear baseline: 0.586 (exploratory amendment) |
-| **Pancreas E15.5** | Distilled fidelity in gene space | $0.890 \pm 0.033$ | $\ge 0.90$ | **Not met** (High in module space: 0.969) |
-| **Dentate Gyrus** | Neural ODE test cosine (5 seeds) | $0.592 \pm 0.038$ | $\ge 0.50$ | **Met** (Linear baseline: 0.634) |
-| **Dentate Gyrus** | Distilled fidelity ($R^2$, 5 seeds) | $0.953 \pm 0.026$ | $\ge 0.90$ | **Met** (5/5 seeds $\ge 0.90$, range 0.914–0.983) |
-| **Erythroid Gastrulation**| Neural ODE test cosine (5 seeds) | $0.467 \pm 0.026$ | $\ge 0.50$ | **Not met** (Linear: 0.516; Direct FD: 0.541) |
-| **Erythroid Gastrulation**| Distilled fidelity ($R^2$, 5 seeds) | $0.939 \pm 0.009$ | $\ge 0.90$ | **Met** (5/5 seeds $\ge 0.90$, range 0.927–0.953) |
-| **Synthetic Base (S1)** | Structure recovery $F_1$ | $0.778$ | $\ge 0.70$ | **Met** (Direct FD: 0.887; Weak-SINDy: 0.864) |
-| **Parameter Error (S2)**| Continuous $n$ median relative error | $44.1\%$ | $\le 25\%$ | **Not met** (Identifiability valley) |
-| **Discrete Prior (H2)** | Discrete $n \in \{1, 2, 4\}$ error | $0.6\%$ | $\le 25\%$ | **Met** ($73\times$ parameter error reduction) |
-| **Misspecification Test**| Exponent outside grid ($n=3.0$) | $F_1 = 0.748$ | baseline | Structure recovery preserved ($0.748$ vs $0.710$) |
-| **Dropout 10% (S1-D10)** | Structure recovery $F_1$ (5 seeds) | $0.483 \pm 0.087$ | exploratory | FD: 0.280 (+0.203 advantage, 4/5 wins) |
-| **Dropout 20% (S1-D20)** | Structure recovery $F_1$ (5 seeds) | $0.430 \pm 0.130$ | exploratory | FD: 0.123 (+0.307 advantage, 4/5 wins) |
-| **Dropout 40% (S1-D40)** | Structure recovery $F_1$ (5 seeds) | $0.212 \pm 0.099$ | exploratory | FD: 0.246 (within 1 s.d., noise collapse regime) |
-| **Dropout 60% (S1-D60)** | Structure recovery $F_1$ (5 seeds) | $0.237 \pm 0.093$ | exploratory | FD: 0.161 (within 1 s.d., noise collapse regime) |
-| **Coupled $(u, s)$ Model**| *Ins2* locus transcription fit | $R^2 = 0.993$ | $\ge 0.80$ | **Met** (Resolves uncoupled steady-state divergence) |
-| **CRISPR Perturb-seq** | Sign concordance (out-of-sample) | $71.4\%$ (40/56 pairs) | $> 50\%$ | **Met** (Autonomous 8-TF circuit; Linear: 41.1%) |
-| **Grönwall Bound (S4)** | Trajectory error bound (Prop. 1) | $1.000$ (70/70 runs) | $\ge 0.95$ | **Met** (14 unwarped variants $\times$ 5 seeds) |
-| **Overall Scorecard** | Pre-registered thresholds confirmed | **21 / 29 met** | $100\%$ target | **8 thresholds not met** (fully documented) |
+| Dataset | Model / metric | Mean test cosine ± population SD | Interpretation |
+|---|---|---:|---|
+| Pancreas E15.5 | Neural ODE vs. measured scVelo velocity | 0.520 ± 0.030 | Below affine linear comparator (0.588) |
+| Pancreas E15.5 | Affine linear vs. measured scVelo velocity | 0.588 | Existing five-seed baseline |
+| Pancreas E15.5 | Direct Hill fit to measured scVelo velocity | 0.575 ± 0.070 | Post-hoc output; its validation split differs from the Neural ODE split |
+| Pancreas E15.5 | Distilled Hill vs. measured velocity | 0.519 (five-seed mean) | Distillation fidelity to Neural ODE is 0.880 ± 0.024 |
+| Dentate gyrus | Neural ODE vs. measured velocity | 0.592 ± 0.038 | Below affine linear comparator (0.634) |
+| Dentate gyrus | Direct Hill fit to measured velocity | 0.632 ± 0.020 | Post-hoc output; not a matched comparison |
+| Dentate gyrus | Distilled Hill vs. Neural ODE | 0.953 ± 0.026 | Field fidelity, not biological validation |
+| Erythroid lineage | Neural ODE vs. measured velocity | 0.467 ± 0.026 | Below affine linear comparator (0.516) |
+| Erythroid lineage | Direct Hill fit to measured velocity | 0.541 ± 0.005 | Post-hoc output; not a matched comparison |
+| Erythroid lineage | Distilled Hill vs. Neural ODE | 0.939 ± 0.009 | Field fidelity, not biological validation |
+
+**Interpretation:** Direct Hill fits on measured velocities already exist in the stored result JSONs, but their validation procedure differs from the Neural ODE procedure. They are an important post-hoc ablation, not a fair basis for claiming that direct fitting is superior. A new matched-split experiment is defined in [the protocol](docs/FAIR_DIRECT_HILL_VS_NODE_PROTOCOL.md) and implemented in `real_data/scripts/run_fair_direct_vs_node.py` (once added to the branch).
+
+### Selected synthetic results
+
+| Benchmark | Result | Status / interpretation |
+|---|---:|---|
+| Core synthetic structure recovery | $F_1=0.778$ | Below direct finite differences (0.887) and Weak-SINDy (0.864) |
+| Continuous Hill-parameter error | 44.1% | Did not meet the internally specified 25% target |
+| Discrete-exponent toy calibration | 0.6% | One noisy single-equation realization; exploratory and not comparable to multi-gene S2 |
+| 10% dropout | 0.483 ± 0.087 vs. FD 0.280 | Exploratory advantage for distillation |
+| 20% dropout | 0.430 ± 0.130 vs. FD 0.123 | Exploratory advantage for distillation |
+| 40% dropout | 0.212 ± 0.099 vs. FD 0.246 ± 0.090 | The recorded criterion required a >0.05 advantage; **not met** |
+| 60% dropout | 0.237 ± 0.093 vs. FD 0.161 ± 0.096 | Post-hoc exploratory result; the second amendment followed the result commit |
+| Grönwall numerical check | 70/70 sampled checks passed | Very loose sampled bound; not a uniform error certificate |
+
+The former coupled $(u,s)$ $R^2$ values and the former 71.4% Perturb-seq concordance are not reported as empirical findings. The coupled model's transcription target was a quasi-steady proxy derived from the same expression measurements, while the Perturb-seq script contains hard-coded response vectors and does not load an experimental matrix. Neither supports an independent biological validation claim.
 
 ---
-
 ## 4. Repository Structure
 
 ```
@@ -145,7 +131,7 @@ neural_ode_symbolic/
 ├── real_data/                  # Real scRNA-seq pipelines (Pancreas, Dentate Gyrus, Erythroid)
 │   ├── configs/                # Preregistered JSON configurations (SHA-256 pinned)
 │   ├── results/real/           # 48 validated JSON runs across mouse tissues
-│   ├── scripts/                # Execution runners (run_real_erythroid.py, etc.)
+│   ├── scripts/                # Execution runners incl. matched post-hoc comparison
 │   └── src/                    # Voronoi partitioning, Neural ODE, TRF distillation, coupled (u, s)
 ├── sergio_validation/          # 100-gene synthetic GRN validation using SERGIO
 │   ├── SERGIO/                 # Clean submodule patched for NumPy 2.x compatibility
@@ -228,7 +214,7 @@ python checks/consistency.py
 Checks configuration files against the sealed pre-registration ledger:
 ```bash
 python checks/prereg.py verify
-# Expected output: gel du 2026-11-11T20:24:05Z ; amendements : 2 ; configurations conformes au gel
+# Checks hashes against the internally versioned ledger; not an external timestamp proof
 ```
 
 ### Step 4: Non-Regression Smoke Test
@@ -256,8 +242,8 @@ Runs 5 seeds at 600 epochs with Voronoi block partition splits on the mouse eryt
 python run_phase2_erythroid.py
 ```
 
-### Phase 3 — Coupled $(u, s)$ Dynamics & CRISPR Perturb-seq
-Fits the coupled transcriptional delay equations on the *Ins2* locus and benchmarks in-silico knock-outs against CRISPR screens on the 8-TF hematopoietic circuit:
+### Phase 3 — Exploratory coupled $(u, s)$ script
+This script remains exploratory and its fitted transcription terms are not reported as biological validation. The historical Perturb-seq implementation has been disabled because its response arrays were hard-coded rather than loaded from an experimental dataset:
 ```bash
 python run_advanced_benchmarks.py
 ```
@@ -310,7 +296,7 @@ To apply this pipeline to a new single-cell dataset:
 
 ## 9. Official Manuscript & Documentation
 
-The finalized, peer-reviewed 8-page IEEE manuscript and technical annexes are available in the repository:
+The manuscript is under scientific revision and is **not currently ready for submission**. Consult the revised local draft and the review-correction notes before using any older manuscript artifact:
 - **Master IEEE Document (.docx):** [`docs/Article_IEEE_8pages_corrige.docx`](docs/Article_IEEE_8pages_corrige.docx)  
   *Formatted in native IEEE two-column format with OMML equations, 35 references, and exactly 8 pages.*
 - **Markdown Full-Text Mirror:** [`docs/ARTICLE_FINAL_IEEE_8PAGES.md`](docs/ARTICLE_FINAL_IEEE_8PAGES.md)  
@@ -364,8 +350,7 @@ All single-cell datasets are public and verified via cryptographic checksums:
    SHA-256: `6fbf1ec64e0fba6d18d14bc342b3ba2aab8133972c1e50cb2cb717d4cc336871`.
 3. **Mouse Erythroid Gastrulation** ($N=9{,}815$ cells): Pijuan-Sala et al., *Nature* 2019.  
    SHA-256: `f07c3f0c79832981ee7af984cca7fc4974200d571aa6c9ecb2e147653d461283`.
-4. **Single-cell CRISPR Perturb-seq Screens**: Replogle et al., *Cell* 2022 / Norman et al., *Science* 2019.  
-   Curated response profiles for the 8-TF hematopoietic circuit are stored in `real_data/results/real/perturb_seq_benchmark.json`.
+4. **Perturb-seq:** No processed Perturb-seq matrix or validated response-profile benchmark is included in this repository. Replogle et al. and Norman et al. are background references only; no Perturb-seq validation result is claimed.
 
 ---
 
