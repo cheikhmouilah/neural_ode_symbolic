@@ -30,6 +30,7 @@ def main():
     ap.add_argument("--tag", default="fair_v1")
     ap.add_argument("--config", default="real_pancreas")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0,1,2,3,4])
+    ap.add_argument("--small-hidden", type=int, default=16)
     args = ap.parse_args()
     root = Path(args.results_dir)
     files = [root / f"{args.tag}_{args.config}_seed{s}.json" for s in args.seeds]
@@ -37,21 +38,30 @@ def main():
     if missing:
         raise SystemExit("Missing result files:\n" + "\n".join(missing))
     rows = [json.loads(p.read_text(encoding="utf-8")) for p in files]
+    methods = [m if m != "neural_mlp_hidden16" else f"neural_mlp_hidden{args.small_hidden}" for m in METHODS]
     if [r.get("seed") for r in rows] != args.seeds:
         raise SystemExit(f"Seed order/mismatch: {[r.get('seed') for r in rows]}")
     if any(r.get("status") != "POST_HOC_NOT_PREREGISTERED" for r in rows):
         raise SystemExit("Unexpected status: every run must be explicitly tagged POST_HOC_NOT_PREREGISTERED.")
     if len({r.get("config_sha256") for r in rows}) != 1:
         raise SystemExit("Configuration SHA-256 mismatch across seeds.")
+    split_sizes = {(r.get("n_fit_common"), r.get("n_validation_common"), r.get("n_test_common")) for r in rows}
+    if len(split_sizes) != 1:
+        raise SystemExit(f"Common split sizes differ across seeds: {sorted(split_sizes)}")
+    fit_hashes = [r.get("fit_indices_sha256") for r in rows]
+    if any(not h for h in fit_hashes):
+        raise SystemExit("Missing fit_indices_sha256 in one or more runs.")
+    if len(set(fit_hashes)) != len(fit_hashes):
+        raise SystemExit("Repeated fit-index hashes across different seeds; inspect seed handling.")
     for r in rows:
         sizes = (r.get("n_fit_common"), r.get("n_validation_common"), r.get("n_test_common"))
         if any(x is None or int(x) <= 0 for x in sizes):
             raise SystemExit(f"Invalid common split sizes in seed {r['seed']}: {sizes}")
         metrics = r.get("metrics", {})
-        absent = [m for m in METHODS if m not in metrics]
+        absent = [m for m in methods if m not in metrics]
         if absent:
             raise SystemExit(f"Seed {r['seed']} missing methods: {absent}")
-        for name in METHODS:
+        for name in methods:
             for key in ("test_cosine_vs_scvelo", "test_nrmse_vs_scvelo"):
                 v = metrics[name].get(key)
                 if not isinstance(v, (float,int)) or not math.isfinite(float(v)):
@@ -65,7 +75,7 @@ def main():
     print("| Method | Test cosine | Test NRMSE |")
     print("|---|---:|---:|")
     values={}
-    for name in METHODS:
+    for name in methods:
         c=np.array([r["metrics"][name]["test_cosine_vs_scvelo"] for r in rows],float)
         e=np.array([r["metrics"][name]["test_nrmse_vs_scvelo"] for r in rows],float)
         values[name]=c
@@ -74,6 +84,8 @@ def main():
     print("| Comparison | Mean difference | Population SD | Per-seed differences |")
     print("|---|---:|---:|---|")
     for a,b in PRIMARY_PAIRS:
+        if a == "neural_mlp_hidden16": a = f"neural_mlp_hidden{args.small_hidden}"
+        if b == "neural_mlp_hidden16": b = f"neural_mlp_hidden{args.small_hidden}"
         delta=values[a]-values[b]
         print(f"| {a} − {b} | {delta.mean():+.4f} | {delta.std(ddof=0):.4f} | {', '.join(f'{x:+.4f}' for x in delta)} |")
     print("\nCAUTION: five-seed descriptive audit only. This is a post-hoc experiment, not preregistered; "
