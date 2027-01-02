@@ -45,7 +45,9 @@ def main():
         raise SystemExit("Unexpected status: every run must be explicitly tagged POST_HOC_NOT_PREREGISTERED.")
     if len({r.get("config_sha256") for r in rows}) != 1:
         raise SystemExit("Configuration SHA-256 mismatch across seeds.")
-    split_sizes = {(r.get("n_fit_common"), r.get("n_validation_common"), r.get("n_test_common")) for r in rows}
+    split_sizes = {(r.get("partition_sizes", {}).get("common_fit"),
+                    r.get("partition_sizes", {}).get("common_validation"),
+                    r.get("partition_sizes", {}).get("common_test")) for r in rows}
     if len(split_sizes) != 1:
         raise SystemExit(f"Common split sizes differ across seeds: {sorted(split_sizes)}")
     fit_hashes = [r.get("fit_indices_sha256") for r in rows]
@@ -54,7 +56,7 @@ def main():
     if len(set(fit_hashes)) != len(fit_hashes):
         raise SystemExit("Repeated fit-index hashes across different seeds; inspect seed handling.")
     for r in rows:
-        sizes = (r.get("n_fit_common"), r.get("n_validation_common"), r.get("n_test_common"))
+        sizes = (r.get("partition_sizes", {}).get("common_fit"), r.get("partition_sizes", {}).get("common_validation"), r.get("partition_sizes", {}).get("common_test"))
         if any(x is None or int(x) <= 0 for x in sizes):
             raise SystemExit(f"Invalid common split sizes in seed {r['seed']}: {sizes}")
         metrics = r.get("metrics", {})
@@ -62,7 +64,7 @@ def main():
         if absent:
             raise SystemExit(f"Seed {r['seed']} missing methods: {absent}")
         for name in methods:
-            for key in ("test_cosine_vs_scvelo", "test_nrmse_vs_scvelo"):
+            for key in ("test_cosine", "test_nrmse"):
                 v = metrics[name].get(key)
                 if not isinstance(v, (float,int)) or not math.isfinite(float(v)):
                     raise SystemExit(f"Non-finite/missing metric: seed={r['seed']} {name}.{key}={v}")
@@ -70,14 +72,14 @@ def main():
     print(f"status: {rows[0]['status']}")
     print(f"config_sha256: {rows[0]['config_sha256']}")
     print("common split sizes (fit / validation / test):",
-          rows[0]["n_fit_common"], rows[0]["n_validation_common"], rows[0]["n_test_common"])
+          rows[0]["partition_sizes"]["common_fit"], rows[0]["partition_sizes"]["common_validation"], rows[0]["partition_sizes"]["common_test"])
     print("\nMean ± population SD across seeds")
     print("| Method | Test cosine | Test NRMSE |")
     print("|---|---:|---:|")
     values={}
     for name in methods:
-        c=np.array([r["metrics"][name]["test_cosine_vs_scvelo"] for r in rows],float)
-        e=np.array([r["metrics"][name]["test_nrmse_vs_scvelo"] for r in rows],float)
+        c=np.array([r["metrics"][name]["test_cosine"] for r in rows],float)
+        e=np.array([r["metrics"][name]["test_nrmse"] for r in rows],float)
         values[name]=c
         print(f"| {name} | {c.mean():.4f} ± {c.std(ddof=0):.4f} | {e.mean():.4f} ± {e.std(ddof=0):.4f} |")
     print("\nPaired differences in test cosine (first method minus second; descriptive only)")
