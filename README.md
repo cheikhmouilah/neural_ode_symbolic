@@ -75,7 +75,7 @@ The JSON ledger is an **internally versioned project record**, not an externally
 | Pancreas E15.5 | Neural ODE vs. measured scVelo velocity | 0.520 ± 0.030 | Below affine linear comparator (0.588) |
 | Pancreas E15.5 | Affine linear vs. measured scVelo velocity | 0.588 | Existing five-seed baseline |
 | Pancreas E15.5 | Direct Hill fit to measured scVelo velocity | 0.575 ± 0.070 | Post-hoc output; its validation split differs from the Neural ODE split |
-| Pancreas E15.5 | Distilled Hill vs. measured velocity | 0.519 (five-seed mean) | Distillation fidelity to Neural ODE is 0.880 ± 0.024 |
+| Pancreas E15.5 | Distilled Hill vs. measured velocity | 0.519 ± 0.040 | Distillation fidelity to Neural ODE is 0.880 ± 0.031 |
 | Dentate gyrus | Neural ODE vs. measured velocity | 0.592 ± 0.038 | Below affine linear comparator (0.634) |
 | Dentate gyrus | Direct Hill fit to measured velocity | 0.632 ± 0.020 | Post-hoc output; not a matched comparison |
 | Dentate gyrus | Distilled Hill vs. Neural ODE | 0.953 ± 0.026 | Field fidelity, not biological validation |
@@ -84,6 +84,10 @@ The JSON ledger is an **internally versioned project record**, not an externally
 | Erythroid lineage | Distilled Hill vs. Neural ODE | 0.939 ± 0.009 | Field fidelity, not biological validation |
 
 **Interpretation:** Direct Hill fits on measured velocities already exist in the stored result JSONs, but their validation procedure differs from the Neural ODE procedure. They are an important post-hoc ablation, not a fair basis for claiming that direct fitting is superior. A new matched-split experiment is defined in [the protocol](docs/FAIR_DIRECT_HILL_VS_NODE_PROTOCOL.md) and implemented in `real_data/scripts/run_fair_direct_vs_node.py` (once added to the branch).
+
+### Reproducible matched post-hoc comparison
+
+The common-split audit runner compares direct Hill identification (weighted and unweighted), a 64-unit Neural ODE, a 16-unit MLP, weighted/unweighted affine baselines, and Hill distillation. See [the protocol](docs/FAIR_DIRECT_HILL_VS_NODE_PROTOCOL.md), [Colab execution guide](docs/FAIR_DIRECT_HILL_VS_NODE_COLAB.md), and [five-seed audit summarizer](real_data/scripts/summarize_fair_direct_vs_node.py). These scripts do not make the comparison preregistered.
 
 ### Selected synthetic results
 
