@@ -143,6 +143,12 @@ def main():
     ap.add_argument("--small-hidden", type=int, default=16)
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
+    if args.device is not None and args.device.lower().startswith("cuda"):
+        import torch
+        if not torch.cuda.is_available():
+            raise SystemExit("CUDA was requested but torch.cuda.is_available() is False; select a GPU runtime or use --device cpu.")
+    if args.small_hidden < 1:
+        raise SystemExit("--small-hidden must be a positive integer.")
     cfg_path = REAL_ROOT / "configs" / args.config
     cfg_bytes = cfg_path.read_bytes()
     cfg = json.loads(cfg_bytes)
