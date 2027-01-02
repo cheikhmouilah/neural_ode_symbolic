@@ -1,3 +1,7 @@
+> **ARCHIVED DRAFT — NOT FOR SUBMISSION.** This manuscript predates the second-review audit and contains claims that have since been corrected or withdrawn, including the real-data direct-Hill comparison, preregistration chronology, coupled-model interpretation and Perturb-seq benchmark. Consult [the second-review correction status](REVIEW2_CORRECTIONS_STATUS.md) and the current local revision before using this file. The Word counterpart is also a historical artifact.
+>
+> ---
+>
 # Symbolic Discovery of Governing Equations for Cell Fate Decisions: Coupling Neural ODEs and Biophysical Distillation from Single-Cell Transcriptomics
 
 **[Author One], [Author Two], and [Author Three]**  
