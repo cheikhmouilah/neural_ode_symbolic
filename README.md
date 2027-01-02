@@ -35,7 +35,7 @@ Inferring continuous-time gene regulatory network (GRN) dynamics from cross-sect
 However, existing approaches face three critical challenges:
 1. **Black-box representations:** Neural Ordinary Differential Equations (Neural ODEs) can parameterize vector fields continuously, but their weight matrices cannot be translated directly into biochemical rate constants or mechanistic logic.
 2. **Parameter sloppiness and non-identifiability:** Fitting unconstrained Hill functions with continuous exponents $n \in [1, 6]$ produces extreme collinearity between activation thresholds $K$ and cooperativity exponents $n$, leading to synthetic parameter errors as high as $44.1\%$.
-3. **Transcriptional lag and pre-steady-state divergence:** Standard velocity formulations assume uncoupled steady-state equilibria. During rapid lineage branching (e.g., the *Ins2* locus in endocrine progenitors), this assumption breaks down and predicted trajectories diverge from true nullclines.
+3. **Transcriptional dynamics and identifiability:** A coupled unspliced–spliced model can represent transcription and splicing compartments, but velocity-only supervision in this repository does not independently identify the transcription term; this analysis is therefore excluded from biological conclusions.
 
 The repository evaluates a Neural ODE followed by support-constrained Hill distillation. The main real-data configuration uses continuous Hill-exponent refinement over $n \in [1,6]$; discrete $n \in \{1,2,4\}$ is explored in a separate synthetic stress test. The coupled $(u,s)$ analysis is not retained as evidence for a biological transcription mechanism. The repository's preregistration ledger is internally versioned and is not an independently time-stamped public registration.
 
@@ -129,7 +129,7 @@ neural_ode_symbolic/
 │   ├── results/phase1/         # 45 validated JSON runs
 │   └── src/                    # Toggle simulation, Neural ODE, Hill identification
 ├── real_data/                  # Real scRNA-seq pipelines (Pancreas, Dentate Gyrus, Erythroid)
-│   ├── configs/                # Preregistered JSON configurations (SHA-256 pinned)
+│   ├── configs/                # Internally versioned JSON configurations (SHA-256 pinned)
 │   ├── results/real/           # 48 validated JSON runs across mouse tissues
 │   ├── scripts/                # Execution runners incl. matched post-hoc comparison
 │   └── src/                    # Voronoi partitioning, Neural ODE, TRF distillation, coupled (u, s)
@@ -142,9 +142,9 @@ neural_ode_symbolic/
 │   └── src/                    # Synthetic generators, Weak-SINDy, PySR, Grönwall verification
 ├── datasets.json               # URLs, destination paths, and SHA-256 digests for raw datasets
 ├── environment.yml             # Conda / Mamba environment definition
-├── PREREGISTRATION.json        # Pre-registration ledger sealed to git commits
+├── PREREGISTRATION.json        # Internal ledger with separate Git chronology audit
 ├── requirements.txt            # Python dependencies for pip
-├── run_advanced_benchmarks.py  # Coupled (u, s) dynamics & CRISPR Perturb-seq runner
+├── run_advanced_benchmarks.py  # Exploratory coupled (u, s) runner; Perturb-seq disabled
 ├── run_phase1_dropout.py       # 4-level dropout benchmark runner (10%, 20%, 40%, 60%)
 ├── run_phase2_erythroid.py     # 5-seed Erythroid gastrulation runner
 ├── setup_all.py                # Setup, environment checker, and dataset downloader
@@ -210,8 +210,8 @@ python checks/consistency.py
 # Expected output: 15 controle(s) : 0 echec(s), 0 non evalue(s)
 ```
 
-### Step 3: Cryptographic Pre-Registration Verification
-Checks configuration files against the sealed pre-registration ledger:
+### Step 3: Internal Ledger Consistency Check
+Checks configuration files against the internally versioned ledger; it does not prove an independent timestamp:
 ```bash
 python checks/prereg.py verify
 # Checks hashes against the internally versioned ledger; not an external timestamp proof
@@ -231,7 +231,7 @@ python smoke_test.py --skip-pysr
 To reproduce specific experimental figures and benchmarks:
 
 ### Phase 1 — Dropout Robustness Benchmark
-Runs 5 seeds across 4 zero-inflation levels (10%, 20%, 40%, 60%) comparing symbolic distillation against direct finite differences:
+Runs the original 10% and 20% settings and later 40%/60% variants against direct finite differences. The 40% criterion was not met; the 60% results are post-hoc relative to the second amendment:
 ```bash
 python run_phase1_dropout.py
 ```
@@ -296,11 +296,11 @@ To apply this pipeline to a new single-cell dataset:
 
 ## 9. Official Manuscript & Documentation
 
-The manuscript is under scientific revision and is **not currently ready for submission**. Consult the revised local draft and the review-correction notes before using any older manuscript artifact:
+The manuscript is under scientific revision and is **not currently ready for submission**. The files linked below are historical repository artifacts, not the corrected second-review draft:
 - **Master IEEE Document (.docx):** [`docs/Article_IEEE_8pages_corrige.docx`](docs/Article_IEEE_8pages_corrige.docx)  
-  *Formatted in native IEEE two-column format with OMML equations, 35 references, and exactly 8 pages.*
+  *Historical draft only. It predates the second-review corrections and must not be submitted without reconciliation.*
 - **Markdown Full-Text Mirror:** [`docs/ARTICLE_FINAL_IEEE_8PAGES.md`](docs/ARTICLE_FINAL_IEEE_8PAGES.md)  
-  *Contains the complete text, mathematical derivations in LaTeX, and full empirical tables.*
+  *Historical manuscript mirror; several claims are superseded by the chronology and direct-Hill audits.*
 - **Mathematical Annexes:** [`docs/annexes/`](docs/annexes/)  
   *Contains formal proofs for Proposition 1 (Grönwall trajectory bound), algorithm pseudo-codes, and the complete reproducibility protocol.*
 
@@ -318,7 +318,7 @@ A single shared portable runtime (`cloud_core/`) enables running the **exact sam
 
 ### Key Cloud Architecture Components
 - **`cloud_core/`**: `pathlib` path resolution, hardware/RAM/CUDA detection, atomic checkpoints & exact mid-training resumption, structured JSONL logging, and SHA-256-verified `.tar.gz` bundle transfer (`scripts_cloud/bundle_cli.py`).
-- **`configs/platforms/`**: Platform execution defaults (`local.json`, `kaggle.json`, `colab.json`, `oci.json`) kept strictly separate from pre-registered scientific configs.
+- **`configs/platforms/`**: Platform execution defaults (`local.json`, `kaggle.json`, `colab.json`, `oci.json`) kept separate from the internal project ledger and post-hoc platform settings.
 - **Audit & Migration Reports**: [`AUDIT_REPORT.md`](AUDIT_REPORT.md) and [`MIGRATION_REPORT.md`](MIGRATION_REPORT.md).
 
 ### Quick Environment Check & Bundle Sync
@@ -364,7 +364,7 @@ If you use this repository, pipeline, or benchmark in your academic work, please
   title     = {Distilling Cooperative Hill Kinetics from Neural Ordinary Differential Equations on Single-Cell Velocity Fields},
   journal   = {IEEE/ACM Transactions on Computational Biology and Bioinformatics},
   year      = {2026},
-  note      = {Pre-registered study under review. Code & results: https://github.com/cheikhmouilah/neural_ode_symbolic}
+  note      = {Manuscript under review; protocol is internally versioned and the repository contains post-hoc audit corrections. Code: https://github.com/cheikhmouilah/neural_ode_symbolic}
 }
 ```
 
