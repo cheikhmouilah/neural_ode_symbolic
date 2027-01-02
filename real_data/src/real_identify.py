@@ -1,6 +1,6 @@
 """Identification symbolique en dimension d : bibliotheque de Hill (eq. 4-5, IV-A), selection de structure par selection avant
 (moindres carres non negatifs), raffinement des constantes par moindres carres bornes multi-departs (trf, IV-A), front de Pareto
-precision/complexite et regle de selection fixee a l'avance (IV-B). Equation i :  dz_i/dt = sum_k a_k H_k(z_j; K, n) + a_0 - delta z_i.
+precision/complexite et regle de selection definie dans la configuration et le registre interne. Equation i :  dz_i/dt = sum_k a_k H_k(z_j; K, n) + a_0 - delta z_i.
 Les cibles sont soit le champ du Neural ODE (distillation, IV-C), soit les vitesses mesurees (identification directe, baseline)."""
 import numpy as np
 from scipy.optimize import nnls, least_squares
@@ -63,7 +63,7 @@ def _weighted_mse(pred, target, weights=None):
 def refine(Z, y, model, lib, rng, weights=None):
     """Raffinement borne multi-departs (trf). 
     Prend en charge le mode continu standard et le mode biophysique discret (n in {1, 2, 4})
-    qui elimine la colinearite non identifiable entre K et n."""
+    qui restreint la grille de n mais ne garantit pas l'identifiabilite de K et n."""
     i = model['i']; Kb, nb = lib['K_bounds'], lib['n_bounds']; amax = 10 * (np.abs(y).max() + 1e-9)
     sw = None if weights is None else np.sqrt(np.clip(np.asarray(weights, dtype=float), 0.0, None))
     def residual_weighted(pred):
