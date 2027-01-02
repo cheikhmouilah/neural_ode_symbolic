@@ -98,7 +98,7 @@ The JSON ledger is an **internally versioned project record**, not an externally
 | 60% dropout | 0.237 ± 0.093 vs. FD 0.161 ± 0.096 | Post-hoc exploratory result; the second amendment followed the result commit |
 | Grönwall numerical check | 70/70 sampled checks passed | Very loose sampled bound; not a uniform error certificate |
 
-The former coupled $(u,s)$ $R^2$ values and the former 71.4% Perturb-seq concordance are not reported as empirical findings. The coupled model's transcription target was a quasi-steady proxy derived from the same expression measurements, while the Perturb-seq script contains hard-coded response vectors and does not load an experimental matrix. Neither supports an independent biological validation claim.
+The former coupled $(u,s)$ $R^2$ values and the former 71.4% Perturb-seq concordance are not reported as empirical findings. The coupled model's transcription target was a quasi-steady proxy derived from the same expression measurements. The retired Perturb-seq implementation used hard-coded response vectors rather than an experimental matrix; its evaluator, outputs and manuscript claims have been withdrawn from this branch. Neither supports an independent biological validation claim.
 
 ---
 ## 4. Repository Structure
@@ -109,10 +109,10 @@ neural_ode_symbolic/
 │   ├── common.py               # Shared I/O, hash algorithms, recursive tree traversal
 │   ├── consistency.py          # 15 automated physical consistency & monotonicity tests
 │   ├── make_report.py          # Generates formatted report from raw JSON outputs
-│   ├── prereg.py               # SHA-256 pre-registration validator
+│   ├── prereg.py               # SHA-256 internal-ledger consistency checker
 │   └── verify_results.py       # Strict integrity auditor for all 183 JSON files
 ├── docs/                       # Official manuscript, technical annexes & guides
-│   ├── Article_IEEE_8pages_corrige.docx # Master submission document (IEEE 8 pages)
+│   ├── Article_IEEE_8pages_corrige.docx # Historical Word draft; not for submission
 │   ├── ARTICLE_FINAL_IEEE_8PAGES.md     # Full-text Markdown mirror
 │   ├── GUIDE_PYSR.md           # Julia & PySR installation and benchmarking guide
 │   ├── GUIDE_TEST.md           # Machine verification and test protocol
@@ -296,7 +296,7 @@ To apply this pipeline to a new single-cell dataset:
 
 ## 9. Official Manuscript & Documentation
 
-The manuscript is under scientific revision and is **not currently ready for submission**. The files linked below are historical repository artifacts, not the corrected second-review draft:
+The manuscript is under scientific revision and is **not currently ready for submission**. The files linked below are historical repository artifacts, not the corrected second-review draft. See the [second-review correction status](docs/REVIEW2_CORRECTIONS_STATUS.md), [matched-comparison protocol](docs/FAIR_DIRECT_HILL_VS_NODE_PROTOCOL.md), and [preregistration chronology audit](docs/PREREGISTRATION_CHRONOLOGY_AUDIT.md): 
 - **Master IEEE Document (.docx):** [`docs/Article_IEEE_8pages_corrige.docx`](docs/Article_IEEE_8pages_corrige.docx)  
   *Historical draft only. It predates the second-review corrections and must not be submitted without reconciliation.*
 - **Markdown Full-Text Mirror:** [`docs/ARTICLE_FINAL_IEEE_8PAGES.md`](docs/ARTICLE_FINAL_IEEE_8PAGES.md)  
